@@ -1,3 +1,5 @@
+@import "./interface-scale.css";
+
 .agenda-app,
 .agenda-app[data-ready="true"],
 .agenda-app[data-theme] {
@@ -15,6 +17,13 @@
 }
 
 .agenda-app {
+  --ds-layout-rail-expanded: clamp(266px, 15.5rem, 320px);
+  --ds-layout-rail-compact: 102px;
+  --ds-layout-touch: max(46px, 2.875rem);
+  --ds-layout-detail: 26rem;
+  --ds-layout-form-max: 42rem;
+  --ds-type-label: 0.9375rem;
+  --ds-type-caption: 0.8125rem;
   font-family: var(--ds-type-family-web);
 }
 

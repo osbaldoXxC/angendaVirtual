@@ -1,4 +1,5 @@
 import { afterEach, expect, test, vi } from "vitest";
+import { VoiceCall } from "../src/ari-call";
 import { startWavCapture } from "../src/wavMicrophone";
 
 afterEach(() => vi.unstubAllGlobals());
@@ -61,4 +62,27 @@ test("call silence is identifiable and releases the microphone", async () => {
   await expect(capture.result).rejects.toMatchObject({ name: "NoSpeechError" });
   expect(mic.track.stop).toHaveBeenCalledOnce();
   expect(mic.close).toHaveBeenCalledOnce();
+});
+
+test("the hands-free microphone requests hardware AEC and tears down on track loss", async () => {
+  const mic = microphone();
+  const lost = vi.fn();
+  const line = new VoiceCall(vi.fn(), lost);
+  await line.connect();
+  expect(navigator.mediaDevices.getUserMedia).toHaveBeenCalledWith({
+    audio: expect.objectContaining({
+      echoCancellation: true,
+      noiseSuppression: true,
+      channelCount: 1,
+    }),
+    video: false,
+  });
+  const turn = line.listen(new AbortController().signal, undefined, () => "");
+  mic.feed(new Float32Array(3200).fill(0.2));
+  mic.track.dispatchEvent(new Event("ended"));
+  await expect(turn.result).rejects.toThrow("Microphone ended");
+  expect(line.state).toBe("closed");
+  expect(mic.track.stop).toHaveBeenCalledOnce();
+  expect(mic.close).toHaveBeenCalledOnce();
+  expect(lost).toHaveBeenCalledOnce();
 });

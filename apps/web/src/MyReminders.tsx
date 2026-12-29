@@ -1,23 +1,39 @@
+import { LoadingSkeleton } from "./LoadingSkeleton";
 import { useEffect, useRef, useState } from "react";
-import { getWithSession, post } from "./http";
+import { post } from "./http";
 import type { Locale } from "./messages";
 
-type Item = {
-  id: string;
-  appointmentId: string;
-  dueAt: string;
-  revision: number;
-};
+import {
+  readReminders,
+  dayLabel,
+  leadTime,
+  type Reminder,
+} from "./ReceivedReminders";
+import { Glyph } from "./WorkspaceNavigation";
+import { AppointmentIcon } from "./AppointmentIcon";
+export type OpenAppointment = (
+  id: string,
+  owner?: string,
+  edit?: boolean,
+) => void;
 export function MyReminders({
   locale,
   onUnauthorized,
+  onOpen,
+  locked = false,
 }: {
   locale: Locale;
   onUnauthorized(): void;
+  onOpen: OpenAppointment;
+  locked?: boolean;
 }) {
   const es = locale === "es-MX";
-  const [items, setItems] = useState<Item[]>([]);
-  const [cursor, setCursor] = useState<string | null>(null);
+  const [items, setItems] = useState<Reminder[]>([]);
+  const [owners, setOwners] = useState<{ ownerId: string; alias: string }[]>(
+    [],
+  );
+  const [menu, setMenu] = useState<string | null>(null);
+  const [scope, setScope] = useState("all");
   const [loaded, setLoaded] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState(false);
@@ -26,53 +42,43 @@ export function MyReminders({
   const [cancelMessage, setCancelMessage] = useState("");
   const flight = useRef(false);
   const generation = useRef(0);
-  useEffect(
-    () => () => {
+  useEffect(() => {
+    void load();
+    return () => {
       generation.current++;
-    },
-    [],
-  );
-  async function load(next?: string) {
-    if (flight.current) return;
+      flight.current = false;
+    };
+  }, []);
+  async function load() {
+    if (flight.current || pending) return;
+    const turn = ++generation.current;
+    const current = () => turn === generation.current;
     flight.current = true;
     setBusy(true);
+    setLoaded(false);
     setError(false);
-    const turn = generation.current;
+    setItems([]);
+    setOwners([]);
+    setMenu(null);
+    setCancelMessage("");
     try {
-      const response = await getWithSession(
-        next
-          ? `/api/v1/reminders/mine/page/${encodeURIComponent(next)}`
-          : "/api/v1/reminders/mine",
-      );
-      if (turn !== generation.current) return;
-      if (response.status === 401) {
-        onUnauthorized();
-        return;
-      }
-      if (!response.ok) throw Error();
-      const data = await response.json();
-      if (turn !== generation.current) return;
-      if (
-        !Array.isArray(data.items) ||
-        !(data.nextCursor === null || typeof data.nextCursor === "string") ||
-        !data.items.every(
-          (item: Item) =>
-            typeof item.id === "string" &&
-            typeof item.appointmentId === "string" &&
-            typeof item.dueAt === "string" &&
-            Number.isFinite(Date.parse(item.dueAt)) &&
-            Number.isInteger(item.revision),
-        )
-      )
-        throw Error();
-      setItems((old) => (next ? [...old, ...data.items] : data.items));
-      setCursor(data.nextCursor);
+      const result = await readReminders(current);
+      if (!current()) return;
+      setOwners(result.owners);
+      setItems(result.items);
       setLoaded(true);
-    } catch {
-      if (turn === generation.current) setError(true);
+      if (scope !== "mine" && !result.owners.some((o) => o.ownerId === scope))
+        setScope("all");
+    } catch (error) {
+      if (current()) {
+        if (error === 401) onUnauthorized();
+        else setError(true);
+      }
     } finally {
-      flight.current = false;
-      if (turn === generation.current) setBusy(false);
+      if (current()) {
+        flight.current = false;
+        setBusy(false);
+      }
     }
   }
   async function cancel() {
@@ -101,6 +107,7 @@ export function MyReminders({
         return;
       }
       if ([400, 403, 404].includes(response.status)) {
+        setItems((old) => old.filter((r) => r.id !== pending));
         setPending(null);
         setSent(false);
         setCancelMessage(
@@ -127,85 +134,192 @@ export function MyReminders({
       if (turn === generation.current) setBusy(false);
     }
   }
+  const visible = items.filter(
+    (item) => scope === "all" || (item.owner ?? "mine") === scope,
+  );
+  const groups = Map.groupBy(visible, (item) => dayLabel(item.dueAt, locale));
   return (
-    <section>
-      <h3>{es ? "Mis recordatorios" : "My own reminders"}</h3>
-      <p>{es ? "El envío está desactivado." : "Delivery is disabled."}</p>
-      <button
-        type="button"
-        disabled={busy || !!pending}
-        onClick={() => void load()}
-      >
-        {es ? "Actualizar" : "Refresh"}
-      </button>
+    <section
+      className="av-reminder-feed"
+      aria-label={es ? "Recordatorios" : "Reminders"}
+    >
+      <div className="av-feed-bar">
+        {owners.length > 0 ? (
+          <label>
+            <span className="av-icon-label">
+              {es ? "Filtrar por agenda" : "Filter by agenda"}
+            </span>
+            <select
+              disabled={busy || !!pending}
+              value={scope}
+              onChange={(e) => setScope(e.target.value)}
+            >
+              <option value="all">
+                {es ? "Todas las agendas" : "All agendas"}
+              </option>
+              <option value="mine">{es ? "Mi agenda" : "My agenda"}</option>
+              {owners.map((owner) => (
+                <option key={owner.ownerId} value={owner.ownerId}>
+                  {owner.alias}
+                </option>
+              ))}
+            </select>
+          </label>
+        ) : (
+          <strong>
+            {es ? "Próximos recordatorios" : "Upcoming reminders"}
+          </strong>
+        )}
+        <button
+          className="av-feed-icon"
+          type="button"
+          title={es ? "Actualizar" : "Refresh"}
+          disabled={busy || !!pending}
+          onClick={() => void load()}
+        >
+          <Glyph name="retry" />
+          <span className="av-icon-label">{es ? "Actualizar" : "Refresh"}</span>
+        </button>
+      </div>
+      <p className="av-delivery">
+        {es
+          ? "Puedes consultarlos aquí. El envío de avisos externos está desactivado."
+          : "View reminders here. External delivery is turned off."}
+      </p>
       {error && (
         <p role="alert">
           {es
-            ? "No se pudieron cargar los recordatorios."
-            : "Could not load reminders."}
+            ? "No se pudieron cargar los recordatorios. Vuelve a intentarlo."
+            : "Could not load reminders. Try again."}
         </p>
       )}
-      {loaded && !items.length && (
-        <p>
-          {es ? "No hay recordatorios pendientes." : "No pending reminders."}
+      {busy && !pending && (
+        <p role="status">
+          <LoadingSkeleton shape="list" />
+          {es ? "Cargando recordatorios…" : "Loading reminders…"}
         </p>
       )}
-      <ul>
-        {items.map((item) => (
-          <li key={item.id}>
-            {new Intl.DateTimeFormat(locale, {
-              dateStyle: "medium",
-              timeStyle: "short",
-              hour12: true,
-            }).format(new Date(item.dueAt))}{" "}
-            · {es ? "Cita" : "Appointment"}: {item.appointmentId}{" "}
-            <button
-              type="button"
-              disabled={busy || !!pending}
-              onClick={() => {
-                setPending(item.id);
-                setSent(false);
-                setCancelMessage("");
-              }}
-            >
-              {es ? "Cancelar recordatorio" : "Cancel reminder"}
-            </button>
-          </li>
-        ))}
-      </ul>
       {cancelMessage && <p role="status">{cancelMessage}</p>}
-      {pending && (
-        <div>
-          <p>{es ? "¿Cancelar este recordatorio?" : "Cancel this reminder?"}</p>
-          <button type="button" disabled={busy} onClick={() => void cancel()}>
-            {sent
-              ? es
-                ? "Reintentar"
-                : "Retry"
-              : es
-                ? "Confirmar cancelación"
-                : "Confirm cancellation"}
-          </button>
-          {!sent && (
-            <button
-              type="button"
-              disabled={busy}
-              onClick={() => setPending(null)}
-            >
-              {es ? "Volver" : "Back"}
-            </button>
-          )}
+      {loaded && !visible.length && (
+        <div className="av-feed-empty">
+          <AppointmentIcon name="reminders" />
+          <strong>
+            {es ? "No hay recordatorios pendientes." : "No pending reminders."}
+          </strong>
+          <span>
+            {es
+              ? "Puedes añadir uno desde el detalle de una cita."
+              : "Add one from an appointment’s details."}
+          </span>
         </div>
       )}
-      {cursor && (
-        <button
-          type="button"
-          disabled={busy || !!pending}
-          onClick={() => void load(cursor)}
-        >
-          {es ? "Cargar más" : "Load more"}
-        </button>
-      )}
+      {Array.from(groups, ([day, rows]) => (
+        <div className="av-feed-group" key={day}>
+          <h3>{day}</h3>
+          <ul>
+            {rows.map((item) => (
+              <li key={item.id}>
+                <div className="av-reminder-row">
+                  <button
+                    type="button"
+                    className="av-feed-row"
+                    disabled={!!pending || busy || locked}
+                    onClick={() =>
+                      onOpen(item.appointmentId, item.owner, false)
+                    }
+                  >
+                    <AppointmentIcon name="reminders" />
+                    <span>
+                      <time dateTime={item.dueAt}>
+                        {new Date(item.dueAt).toLocaleString(locale, {
+                          dateStyle: "medium",
+                          timeStyle: "short",
+                        })}
+                      </time>
+                      <strong>{item.title}</strong>
+                      <small>
+                        {item.owner
+                          ? (es ? "Asignada por " : "Assigned by ") + item.alias
+                          : es
+                            ? "Mi agenda"
+                            : "My agenda"}{" "}
+                        · {leadTime(item, es)}
+                      </small>
+                    </span>
+                    <Glyph name="right" />
+                  </button>
+                  {!item.owner && !pending && (
+                    <button
+                      type="button"
+                      className="av-feed-icon"
+                      aria-expanded={menu === item.id}
+                      aria-label={
+                        (es ? "Acciones de " : "Actions for ") + item.title
+                      }
+                      onClick={() => setMenu(menu === item.id ? null : item.id)}
+                    >
+                      <AppointmentIcon name="more" />
+                    </button>
+                  )}
+                </div>
+                {menu === item.id && !pending && !item.owner && (
+                  <div className="av-reminder-actions">
+                    <button
+                      type="button"
+                      disabled={locked}
+                      onClick={() =>
+                        onOpen(item.appointmentId, undefined, true)
+                      }
+                    >
+                      <AppointmentIcon name="edit" />
+                      {es ? "Modificar recordatorios" : "Edit reminders"}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setPending(item.id);
+                        setSent(false);
+                        setCancelMessage("");
+                        setMenu(null);
+                      }}
+                    >
+                      <AppointmentIcon name="cancel" />
+                      {es ? "Cancelar recordatorio" : "Cancel reminder"}
+                    </button>
+                  </div>
+                )}
+                {pending === item.id && (
+                  <div className="av-reminder-actions">
+                    <strong>
+                      {es
+                        ? "¿Cancelar solo este recordatorio? La cita se conserva."
+                        : "Cancel just this reminder? The appointment will stay."}
+                    </strong>
+                    <button
+                      type="button"
+                      disabled={busy}
+                      onClick={() => void cancel()}
+                    >
+                      {sent
+                        ? es
+                          ? "Reintentar"
+                          : "Retry"
+                        : es
+                          ? "Confirmar cancelación"
+                          : "Confirm cancellation"}
+                    </button>
+                    {!sent && (
+                      <button type="button" onClick={() => setPending(null)}>
+                        {es ? "Volver" : "Back"}
+                      </button>
+                    )}
+                  </div>
+                )}
+              </li>
+            ))}
+          </ul>
+        </div>
+      ))}
     </section>
   );
 }

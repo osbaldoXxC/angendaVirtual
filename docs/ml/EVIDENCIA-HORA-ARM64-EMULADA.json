@@ -1,0 +1,35 @@
+{
+  "machine": "aarch64",
+  "onnxruntime": "1.32.0",
+  "python": "3.12.16",
+  "validation_sha256": "771756418433992eafbf8b20e0a7d3c2f815cf5adda14d0db8df5bb172486c86",
+  "rows": 139,
+  "crf_sha256": "5d27744b477960758e55056a242508f27039b94ffe710cf9036d067795ad578d",
+  "exact_clock": [
+    true,
+    true,
+    true,
+    true
+  ],
+  "statuses": [
+    "clarification_required",
+    "clarification_required",
+    "clarification_required",
+    "clarification_required",
+    "multiple",
+    "unsupported"
+  ],
+  "mismatches_vs_amd64_int8": [],
+  "ordered_sha256": "b0e0f8ee2a9f83b553102860bf49ea4714615c6395279ae95317accd55d4ac6e",
+  "comparison": "139 validation frames followed by four incomplete creation turns and their frames, an own query batch and a mixed out-of-scope turn",
+  "scope": "EMULATED compatibility only. CPU topology hidden to avoid incompatible host CPU detection. No native performance claims.",
+  "docker": "28.5.1",
+  "engine": "amd64",
+  "image": "sha256:e7f3cdd48aed7c68726787246eca21c5df39321a91d282d1c13d8317e2a7b1aa",
+  "qemu_cpu": "cortex-a72",
+  "source_sha256_lf": "531b77d82734a9a2864be75b2d1eceb9ff3c3efdeaef73d11ab795e09adfda41",
+  "test_evaluated": false,
+  "holdout_evaluated": false,
+  "activated": false,
+  "passed": true
+}

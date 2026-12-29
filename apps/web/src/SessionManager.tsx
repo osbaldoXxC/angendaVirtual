@@ -1,3 +1,4 @@
+import { LoadingSkeleton } from "./LoadingSkeleton";
 import { useEffect, useId, useRef, useState } from "react";
 import { getWithSession, post } from "./http";
 import { sessionMessages } from "./session-messages";
@@ -256,7 +257,12 @@ export function SessionManager({
           >
             {t.hide}
           </button>
-          {status === "loading" && <p role="status">{t.loading}</p>}
+          {status === "loading" && (
+            <p role="status">
+              <LoadingSkeleton shape="list" />
+              {t.loading}
+            </p>
+          )}
           {status === "error" && <p role="alert">{t.error}</p>}
           {status === "uncertain" && <p role="alert">{t.uncertain}</p>}
           {status === "absent" && <p role="status">{t.absent}</p>}

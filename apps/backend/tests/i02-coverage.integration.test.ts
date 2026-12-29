@@ -267,7 +267,7 @@ async function verifyInitialReminders(
   base: string,
   request: (path: string, input?: object) => Promise<Response>,
   foreignHeaders: Record<string, string>,
-  appointment: { id: string; ownerId: string; startsAt: Date },
+  appointment: { id: string; ownerId: string; startsAt: Date; title: string },
 ) {
   const reminders = base + "/api/v1/reminders";
   const initial = reminders + "/initial";
@@ -310,6 +310,8 @@ async function verifyInitialReminders(
     items: {
       id: string;
       dueAt: string;
+      title: string;
+      startsAt: string;
       appointmentId: string;
       revision: number;
     }[];
@@ -319,6 +321,8 @@ async function verifyInitialReminders(
     expect.arrayContaining(
       offsets.map((offset) => ({
         id: expect.any(String),
+        title: appointment.title,
+        startsAt: appointment.startsAt.toISOString(),
         dueAt: new Date(appointment.startsAt.getTime() - offset).toISOString(),
         appointmentId: appointment.id,
         revision: 4,

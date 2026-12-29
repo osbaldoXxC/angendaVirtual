@@ -56,7 +56,6 @@ export async function inspectCivilSeriesDraft(
         (item.modality === "CUSTOM") !== !!item.customModalityId ||
         (!!item.meetingLink && item.modality !== "VIRTUAL") ||
         (!!item.phoneNumber && item.modality !== "PHONE") ||
-        (item.modality === "IN_PERSON" && !item.address) ||
         (item.type === "ALL_DAY" && item.endDate <= item.startDate)
       )
         issues.push("INVALID_DRAFT");

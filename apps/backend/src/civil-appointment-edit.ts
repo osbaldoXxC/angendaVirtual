@@ -15,7 +15,7 @@ const schema = z.strictObject({
   baseVersion: z.number().int().positive().max(2147483646),
   title: text,
   reason: text,
-  place: text,
+  place: z.string().trim().max(4096).default(""),
   address: text.optional(),
   modality: z.enum(["IN_PERSON", "VIRTUAL", "PHONE", "CUSTOM"]),
   customModalityId: z
@@ -55,10 +55,7 @@ export async function editOwnedCivilAppointment(
     parsed = schema.safeParse(body);
   if (!target.success || !parsed.success) return { status: "invalid" };
   const input = parsed.data;
-  if (
-    (input.modality === "CUSTOM") !== !!input.customModalityId ||
-    (input.modality === "IN_PERSON" && !input.address)
-  )
+  if ((input.modality === "CUSTOM") !== !!input.customModalityId)
     return { status: "invalid" };
   const digest = createHash("sha256")
     .update(JSON.stringify({ appointmentId: target.data, input }))

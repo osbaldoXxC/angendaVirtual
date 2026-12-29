@@ -33,7 +33,6 @@ export async function createDelegatedCivilAppointment(
     (input.modality === "CUSTOM") !== !!input.customModalityId ||
     (!!input.meetingLink && input.modality !== "VIRTUAL") ||
     (!!input.phoneNumber && input.modality !== "PHONE") ||
-    (input.modality === "IN_PERSON" && !input.address) ||
     (input.type === "ALL_DAY" && input.endDate <= input.startDate)
   )
     return { status: "invalid" };

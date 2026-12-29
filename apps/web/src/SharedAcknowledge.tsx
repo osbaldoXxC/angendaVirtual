@@ -93,18 +93,18 @@ export function SharedAcknowledge({
     <section>
       {!confirming && !pending && (
         <button type="button" onClick={() => setConfirming(true)}>
-          {es ? "Acusar asignación" : "Acknowledge assignment"}
+          {es ? "Confirmar recibido" : "Confirm receipt"}
         </button>
       )}
       {confirming && !pending && (
         <div>
           <p>
             {es
-              ? "Confirmas haber revisado esta revisión de la cita."
+              ? "Confirmas que recibiste esta asignación. La cita seguirá pendiente."
               : "Confirm you reviewed this appointment revision."}
           </p>
           <button type="button" disabled={busy} onClick={() => void send()}>
-            {es ? "Confirmar acuse" : "Confirm acknowledgment"}
+            {es ? "Confirmar recepción" : "Confirm reception"}
           </button>
           <button
             type="button"

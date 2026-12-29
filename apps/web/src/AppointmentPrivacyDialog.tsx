@@ -1,3 +1,4 @@
+import { LoadingSkeleton } from "./LoadingSkeleton";
 import { useEffect, useState, type ReactNode } from "react";
 import { AppointmentDetailDialog } from "./AppointmentDetailDialog";
 import { AppointmentIcon } from "./AppointmentIcon";
@@ -8,7 +9,12 @@ const uuid =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 
 export type ViewerChoice = "all" | { linkId: string; revision: number }[];
-type Assistant = { id: string; assistantId: string; revision: number };
+type Assistant = {
+  alias?: string;
+  id: string;
+  assistantId: string;
+  revision: number;
+};
 type Access = {
   viewerLinks?: Record<string, number> | null;
   choice?: ViewerChoice;
@@ -113,7 +119,10 @@ function Audience({
         </div>
       )}
       {assistants === null ? (
-        <p role="status">{es ? "Consultando accesos…" : "Checking access…"}</p>
+        <p role="status">
+          <LoadingSkeleton shape="detail" />
+          {es ? "Consultando accesos…" : "Checking access…"}
+        </p>
       ) : assistants === "error" ? (
         <div>
           <p role="alert">
@@ -141,7 +150,7 @@ function Audience({
             {removed} ({assistants.length})
           </strong>
           <ul aria-label={removed} className="av-privacy-assistants">
-            {assistants.map(({ id: linkId, assistantId: id, revision }) => (
+            {assistants.map(({ id: linkId, alias, revision }) => (
               <li key={linkId}>
                 {onChoose ? (
                   <label className="av-choice-row">
@@ -161,18 +170,10 @@ function Audience({
                           );
                       }}
                     />
-                    <span>
-                      {es ? "Asistente" : "Assistant"}
-                      <code>{id}</code>
-                    </span>
+                    <span>{alias || (es ? "Asistente" : "Assistant")}</span>
                   </label>
                 ) : (
-                  <details>
-                    <summary>
-                      {es ? "Asistente" : "Assistant"} · {id.slice(0, 8)}…
-                    </summary>
-                    <code>{id}</code>
-                  </details>
+                  <strong>{alias || (es ? "Asistente" : "Assistant")}</strong>
                 )}
               </li>
             ))}
@@ -206,6 +207,13 @@ function Audience({
           {es
             ? "Todos los asistentes actuales y futuros"
             : "All current and future assistants"}
+          {choice === "all" && (
+            <small>
+              {es
+                ? "También podrán verla quienes acepten una invitación más adelante."
+                : "Anyone who accepts a later invitation will also see it."}
+            </small>
+          )}
         </label>
       )}
     </>

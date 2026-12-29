@@ -38,6 +38,8 @@ function pendingReminder(now: Date) {
 }
 
 type PendingRow = {
+  title: string;
+  starts_at: Date;
   id: string;
   appointment_id: string;
   due_at: Date;
@@ -55,6 +57,8 @@ function pendingPage(rows: PendingRow[], now: Date) {
         id: row.id,
         appointmentId: row.appointment_id,
         dueAt: row.due_at,
+        title: row.title,
+        startsAt: row.starts_at,
         revision: row.revision,
       })),
     nextCursor: rows.length > 50 ? page[page.length - 1].id : null,
@@ -187,7 +191,7 @@ export function createReminderRouter({
           if (!anchor) return { status: "invalid" as const };
         }
         const rows = await tx.$queryRaw<PendingRow[]>`
-          SELECT r.id, r.appointment_id, r.due_at, r.revision
+          SELECT r.id, r.appointment_id, r.due_at, r.revision, a.title, a.starts_at
           FROM scheduled_reminders r JOIN timed_appointments a ON a.id = r.appointment_id AND a.owner_id = r.owner_id
           JOIN reminder_outbox o ON o.reminder_id = r.id
           WHERE r.owner_id = ${actor.userId}::uuid AND r.recipient_id = ${actor.userId}::uuid
@@ -268,7 +272,7 @@ export function createReminderRouter({
           if (!anchor) return { status: "invalid" as const };
         }
         const rows = await tx.$queryRaw<PendingRow[]>`
-          SELECT r.id, r.appointment_id, r.due_at, r.revision FROM scheduled_reminders r
+          SELECT r.id, r.appointment_id, r.due_at, r.revision, a.title, a.starts_at FROM scheduled_reminders r
           JOIN timed_appointments a ON a.id = r.appointment_id AND a.owner_id = r.owner_id
           JOIN appointment_assignments x ON x.appointment_id = a.id AND x.owner_id = a.owner_id
             AND x.assignee_id = r.recipient_id AND x.removed_at IS NULL AND x.completed_at IS NULL AND x.link_revision = ${link.revision}

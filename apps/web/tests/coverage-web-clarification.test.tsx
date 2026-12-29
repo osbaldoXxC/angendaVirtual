@@ -488,7 +488,10 @@ for (const key of Object.keys(traces) as Array<keyof typeof traces>) {
                 );
               else if (example.bad !== undefined)
                 await change(tags("input")[0], example.bad);
-              else await change(tags("select")[0], "presencial");
+              else {
+                await change(tags("select")[0], "presencial");
+                await change(tags("input").at(-1)!, ";");
+              }
               if (
                 example.values?.[0] === date &&
                 example.text.includes("martes")
@@ -511,7 +514,9 @@ for (const key of Object.keys(traces) as Array<keyof typeof traces>) {
                 );
               if (example.mode) await change(tags("select")[0], example.mode);
               if (example.mode === "presencial") {
-                expect(apply()?.disabled).toBe(true);
+                if (example.bad === undefined)
+                  await change(tags("input").at(-1)!, "");
+                expect(apply()?.disabled).toBe(false);
                 await change(tags("input").at(-1)!, "Calle Azul");
               }
               expect(tags("p").map((p) => p.children)).toContain(

@@ -385,6 +385,7 @@ export function NluVisitClarification({
           es={es}
           voice={voice}
           answer={spokenAnswer}
+          question={prompt[step]}
           prompt={
             step === "time"
               ? paired

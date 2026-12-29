@@ -1,3 +1,4 @@
+import { LoadingSkeleton } from "./LoadingSkeleton";
 import { useEffect, useRef, useState } from "react";
 import { getWithSession } from "./http";
 import type { Locale } from "./messages";
@@ -91,6 +92,7 @@ export function CategoryFilter({
       <legend>
         {es ? "Filtrar por categoría activa" : "Filter by active category"}
       </legend>
+      {busy && <LoadingSkeleton shape="field" locale={locale} />}
       <p>
         {es
           ? "Para una categoría retirada, usa su identificador en el campo de búsqueda."

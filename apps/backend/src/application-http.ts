@@ -1,3 +1,5 @@
+import { createUserProfileRouter } from "./user-profile.js";
+import { createAppointmentColorsRouter } from "./appointment-colors.js";
 import express from "express";
 import { createIdentityHttpApp } from "./identity-http.js";
 import { createOwnedAgendaRouter } from "./owned-agenda-http.js";
@@ -141,6 +143,22 @@ export function createApplicationHttpApp(deps: {
     createReminderRouter({
       prisma: deps.appointments.prisma,
       clock: deps.appointments.clock,
+      channel: deps.identity.channel,
+    }),
+  );
+  if (deps.identity.channel.kind === "web")
+    app.use(
+      "/api/v1/profile",
+      createUserProfileRouter({
+        prisma: deps.appointments.prisma,
+        clock: deps.appointments.clock,
+        channel: deps.identity.channel,
+      }),
+    );
+  app.use(
+    "/api/v1/appointment-colors",
+    createAppointmentColorsRouter({
+      ...deps.appointments,
       channel: deps.identity.channel,
     }),
   );

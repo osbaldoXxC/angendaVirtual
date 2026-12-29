@@ -2,19 +2,21 @@ import { act } from "react";
 import { it, expect, vi } from "vitest";
 import { mount } from "./coverage-web-controls";
 import { MyReminders } from "../src/MyReminders";
-import { ReceivedReminders } from "../src/ReceivedReminders";
+const uid = (i: number) => String(i).repeat(8) + "-1111-4111-8111-111111111111";
 import { getWithSession, post } from "../src/http";
 import traces from "../../../docs/operacion/evidencias/I02/T-030b/reminders.json";
 vi.mock("../src/http", () => ({ getWithSession: vi.fn(), post: vi.fn() }));
 const get = vi.mocked(getWithSession),
   write = vi.mocked(post);
 const item = {
-  id: "first",
-  appointmentId: "visit-A",
+  id: uid(1),
+  appointmentId: uid(2),
+  title: "visit-A",
+  startsAt: "2026-01-03T10:30:00Z",
   dueAt: "2026-01-03T10:00:00Z",
   revision: 1,
 };
-const page = { items: [item], nextCursor: "page/2" };
+const page = { items: [item], nextCursor: uid(3) };
 const status = (code: number) => new Response(null, { status: code });
 async function replay(
   key: keyof typeof traces,
@@ -23,26 +25,39 @@ async function replay(
   issue?: Response | Error,
 ) {
   const onUnauthorized = vi.fn();
-  const component = received ? ReceivedReminders : MyReminders;
-  const ui = await mount(() =>
-    component({ locale: es ? "es-MX" : "en-US", onUnauthorized }),
-  );
-  const owner = es ? "Identificador del propietario" : "Owner identifier";
-  const load = received
-    ? es
-      ? "Consultar"
-      : "Load"
-    : es
-      ? "Actualizar"
-      : "Refresh";
-  const more = es ? "Cargar más" : "Load more";
+  const owner = es ? "Filtrar por agenda" : "Filter by agenda";
+  const load = es ? "Actualizar" : "Refresh";
   const cancel = es ? "Cancelar recordatorio" : "Cancel reminder";
   const confirm = es ? "Confirmar cancelación" : "Confirm cancellation";
   const back = es ? "Volver" : "Back";
   const retry = es ? "Reintentar" : "Retry";
   const base =
-    "/api/v1/reminders/" + (received ? "received/owner/person%2FA" : "mine");
+    "/api/v1/reminders/" +
+    (received ? "received/owner/" + uid(4) + "" : "mine");
   const list = Promise.withResolvers<Response>();
+  const next = Promise.withResolvers<Response>();
+  get.mockImplementation(async (path) => {
+    if (path === base) return list.promise;
+    if (path === base + "/page/" + uid(3)) return next.promise;
+    if (path === "/api/v1/assistant-links/")
+      return Response.json({
+        items: received
+          ? [{ role: "ASSISTANT", ownerId: uid(4), alias: "Luna" }]
+          : [],
+        nextCursor: null,
+      });
+    if (received && path === "/api/v1/reminders/mine")
+      return Response.json({ items: [], nextCursor: null });
+    throw Error(path);
+  });
+  const ui = await mount(() =>
+    MyReminders({
+      locale: es ? "es-MX" : "en-US",
+      onUnauthorized,
+      onOpen: vi.fn(),
+    }),
+  );
+  const menu = () => ui.tags("button").find((b) => "aria-expanded" in b);
   const send = Promise.withResolvers<Response>();
   async function doubleClick(label: string) {
     const b = ui.button(label)!;
@@ -55,16 +70,8 @@ async function replay(
   for (const [action] of traces[key]) {
     switch (action) {
       case "lookup":
-        if (received) {
-          await ui.change(owner, "   ");
-          expect(ui.button(load)?.disabled).toBe(true);
-          await ui.change(owner, " person/A ");
-        }
-        get.mockReturnValueOnce(list.promise);
-        await doubleClick(load);
-        expect(get).toHaveBeenCalledExactlyOnceWith(base);
+        expect(get).toHaveBeenCalledWith(base);
         expect(ui.button(load)?.disabled).toBe(true);
-        if (received) expect(ui.field(owner).disabled).toBe(true);
         break;
       case "invalid":
         await act(async () => list.resolve(issue as Response));
@@ -89,30 +96,38 @@ async function replay(
         );
         break;
       case "first":
-        await act(async () => list.resolve(Response.json(page)));
-        expect(ui.contents()).toContain("visit-A");
-        expect(ui.button(more)?.disabled).toBe(false);
+        await act(async () =>
+          list.resolve(
+            Response.json(
+              key === "Cleared" ? { ...page, nextCursor: null } : page,
+            ),
+          ),
+        );
+        if (key === "Cleared") expect(ui.contents()).toContain("visit-A");
+        else expect(get).toHaveBeenCalledWith(base + "/page/" + uid(3));
         break;
       case "ownerChange":
-        await ui.change(owner, "person/B");
+        await ui.change(owner, "mine");
         expect(ui.contents()).not.toContain("visit-A");
-        expect(ui.button(more)).toBeUndefined();
-        expect(get).toHaveBeenCalledTimes(1);
+        expect(get).toHaveBeenCalledTimes(3);
         break;
       case "more":
-        get.mockResolvedValueOnce(
-          Response.json({
-            items: [{ ...item, id: "second", appointmentId: "visit-B" }],
-            nextCursor: null,
-          }),
+        await act(async () =>
+          next.resolve(
+            Response.json({
+              items: [{ ...item, id: uid(5), title: "visit-B" }],
+              nextCursor: null,
+            }),
+          ),
         );
-        await ui.press(more);
-        expect(get).toHaveBeenLastCalledWith(base + "/page/page%2F2");
+        expect(ui.contents()).toContain("visit-A");
+        expect(!!menu()).toBe(!received);
         expect(ui.tags("li")).toHaveLength(2);
-        expect(ui.button(more)).toBeUndefined();
+
         expect(ui.contents()).toContain("visit-B");
         break;
       case "ask":
+        await act(async () => menu()!.onClick!());
         await ui.press(cancel);
         expect(ui.button(load)?.disabled).toBe(true);
         expect(ui.button(confirm)).toBeDefined();
@@ -121,7 +136,7 @@ async function replay(
       case "back":
         await ui.press(back);
         expect(ui.button(confirm)).toBeUndefined();
-        expect(ui.button(cancel)?.disabled).toBe(false);
+        expect(menu()).toBeDefined();
         break;
       case "confirm":
         write.mockReturnValueOnce(send.promise);
@@ -224,3 +239,28 @@ for (const es of [true, false]) {
     replay("Cancelled", es, false, status(503)),
   );
 }
+
+it("drops a revoked agenda even if access was lost after the first page", async () => {
+  get
+    .mockResolvedValueOnce(Response.json({ items: [item], nextCursor: null }))
+    .mockResolvedValueOnce(
+      Response.json({
+        items: [{ role: "ASSISTANT", ownerId: uid(4), alias: "Luna" }],
+        nextCursor: null,
+      }),
+    )
+    .mockResolvedValueOnce(
+      Response.json({
+        items: [{ ...item, id: uid(5), title: "Private" }],
+        nextCursor: uid(3),
+      }),
+    )
+    .mockResolvedValueOnce(status(404));
+  const ui = await mount(() =>
+    MyReminders({ locale: "es-MX", onUnauthorized: vi.fn(), onOpen: vi.fn() }),
+  );
+  expect(get).toHaveBeenCalledTimes(4);
+  expect(ui.contents()).toContain("visit-A");
+  expect(ui.contents()).not.toContain("Private");
+  expect(ui.contents()).not.toContain("Luna");
+});

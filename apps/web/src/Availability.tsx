@@ -1,3 +1,4 @@
+import { LoadingSkeleton } from "./LoadingSkeleton";
 import { useEffect, useRef, useState } from "react";
 import { post } from "./http";
 import type { Locale } from "./messages";
@@ -173,6 +174,7 @@ export function Availability({
               : "Check"}
         </button>
       </fieldset>
+      {busy && <LoadingSkeleton shape="list" locale={locale} />}
       {coverage && (
         <>
           <p role="status">

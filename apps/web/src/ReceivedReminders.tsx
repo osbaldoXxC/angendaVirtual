@@ -1,137 +1,134 @@
-import { useEffect, useRef, useState } from "react";
 import { getWithSession } from "./http";
-import type { Locale } from "./messages";
-type Item = {
+export type Reminder = {
   id: string;
   appointmentId: string;
   dueAt: string;
+  startsAt: string;
+  title: string;
   revision: number;
+  owner?: string;
+  alias?: string;
 };
-export function ReceivedReminders({
-  locale,
-  onUnauthorized,
-}: {
-  locale: Locale;
-  onUnauthorized(): void;
-}) {
-  const es = locale === "es-MX";
-  const [owner, setOwner] = useState("");
-  const [active, setActive] = useState("");
-  const [items, setItems] = useState<Item[]>([]);
-  const [cursor, setCursor] = useState<string | null>(null);
-  const [loaded, setLoaded] = useState(false);
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState(false);
-  const flight = useRef(false);
-  const generation = useRef(0);
-  useEffect(
-    () => () => {
-      generation.current++;
-    },
-    [],
-  );
-  async function load(selected: string, next?: string) {
-    if (flight.current) return;
-    flight.current = true;
-    setBusy(true);
-    setError(false);
-    const turn = generation.current;
-    try {
-      const base = `/api/v1/reminders/received/owner/${encodeURIComponent(selected)}`;
-      const response = await getWithSession(
-        next ? `${base}/page/${encodeURIComponent(next)}` : base,
-      );
-      if (turn !== generation.current) return;
-      if (response.status === 401) {
-        onUnauthorized();
-        return;
-      }
-      if (!response.ok) throw Error();
-      const data = await response.json();
-      if (turn !== generation.current) return;
+type Link = { role: "OWNER" | "ASSISTANT"; ownerId: string; alias: string };
+const uuid =
+  /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+
+async function pages<T>(
+  path: string,
+  valid: (item: T) => boolean,
+  current: () => boolean,
+) {
+  const items: T[] = [];
+  const visited = new Set<string>();
+  let cursor: string | null = null;
+  do {
+    if (!current()) throw Error();
+    const response = await getWithSession(
+      cursor
+        ? path.replace(/\/$/, "") + "/page/" + encodeURIComponent(cursor)
+        : path,
+    );
+    if (!response.ok) throw response.status;
+    const data = await response.json();
+    if (!Array.isArray(data.items) || !data.items.every(valid)) throw Error();
+    items.push(...data.items);
+    cursor = data.nextCursor;
+    if (cursor !== null) {
       if (
-        !Array.isArray(data.items) ||
-        !(data.nextCursor === null || typeof data.nextCursor === "string") ||
-        !data.items.every(
-          (item: Item) =>
-            typeof item.id === "string" &&
-            typeof item.appointmentId === "string" &&
-            typeof item.dueAt === "string" &&
-            Number.isFinite(Date.parse(item.dueAt)) &&
-            Number.isInteger(item.revision),
-        )
+        typeof cursor !== "string" ||
+        !uuid.test(cursor) ||
+        visited.has(cursor)
       )
         throw Error();
-      setItems((old) => (next ? [...old, ...data.items] : data.items));
-      setCursor(data.nextCursor);
-      setActive(selected);
-      setLoaded(true);
-    } catch {
-      if (turn === generation.current) setError(true);
-    } finally {
-      flight.current = false;
-      if (turn === generation.current) setBusy(false);
+      visited.add(cursor);
+    }
+  } while (cursor);
+  return items;
+}
+const valid = (r: Reminder) =>
+  typeof r?.id === "string" &&
+  uuid.test(r.id) &&
+  typeof r.appointmentId === "string" &&
+  uuid.test(r.appointmentId) &&
+  typeof r.title === "string" &&
+  typeof r.dueAt === "string" &&
+  typeof r.startsAt === "string" &&
+  Date.parse(r.dueAt) < Date.parse(r.startsAt) &&
+  Number.isInteger(r.revision) &&
+  r.revision > 0;
+
+export async function readReminders(current: () => boolean) {
+  const mine = await pages<Reminder>("/api/v1/reminders/mine", valid, current);
+  const links = await pages<Link>(
+    "/api/v1/assistant-links/",
+    (l) =>
+      l?.role === "OWNER" ||
+      (l?.role === "ASSISTANT" &&
+        uuid.test(l.ownerId) &&
+        typeof l.alias === "string" &&
+        !!l.alias.trim()),
+    current,
+  );
+  const owners = links.filter((l) => l.role === "ASSISTANT");
+  const items: Reminder[] = mine.map((r) => ({
+    ...r,
+    owner: undefined,
+    alias: undefined,
+  }));
+  const available: Link[] = [];
+  for (const link of owners) {
+    try {
+      const rows = await pages<Reminder>(
+        "/api/v1/reminders/received/owner/" + link.ownerId,
+        valid,
+        current,
+      );
+      available.push(link);
+      items.push(
+        ...rows.map((r) => ({ ...r, owner: link.ownerId, alias: link.alias })),
+      );
+    } catch (error) {
+      if (error !== 404) throw error;
     }
   }
-  return (
-    <section>
-      <h3>{es ? "Recordatorios asignados" : "Assigned reminders"}</h3>
-      <p>{es ? "El envío está desactivado." : "Delivery is disabled."}</p>
-      <label>
-        {es ? "Identificador del propietario" : "Owner identifier"}
-        <input
-          disabled={busy}
-          value={owner}
-          onChange={(e) => {
-            setOwner(e.target.value);
-            setItems([]);
-            setCursor(null);
-            setActive("");
-            setLoaded(false);
-            setError(false);
-          }}
-        />
-      </label>
-      <button
-        type="button"
-        disabled={busy || !owner.trim()}
-        onClick={() => void load(owner.trim())}
-      >
-        {es ? "Consultar" : "Load"}
-      </button>
-      {error && (
-        <p role="alert">
-          {es
-            ? "No se pudieron cargar los recordatorios; revisa el vínculo y el identificador."
-            : "Could not load reminders; check the link and identifier."}
-        </p>
-      )}
-      {loaded && !items.length && (
-        <p>
-          {es ? "No hay recordatorios pendientes." : "No pending reminders."}
-        </p>
-      )}
-      <ul>
-        {items.map((item) => (
-          <li key={item.id}>
-            {new Intl.DateTimeFormat(locale, {
-              dateStyle: "medium",
-              timeStyle: "short",
-              hour12: true,
-            }).format(new Date(item.dueAt))}{" "}
-            · {es ? "Cita" : "Appointment"}: {item.appointmentId}
-          </li>
-        ))}
-      </ul>
-      {cursor && active && (
-        <button
-          type="button"
-          disabled={busy}
-          onClick={() => void load(active, cursor)}
-        >
-          {es ? "Cargar más" : "Load more"}
-        </button>
-      )}
-    </section>
+  return {
+    owners: available,
+    items: items.sort((a, b) => Date.parse(a.dueAt) - Date.parse(b.dueAt)),
+  };
+}
+
+export function dayLabel(date: string, locale: string, now = new Date()) {
+  const es = locale === "es-MX";
+  const day = new Date(date);
+  const tomorrow = new Date(now);
+  tomorrow.setDate(now.getDate() + 1);
+  return day.toDateString() === now.toDateString()
+    ? es
+      ? "Hoy"
+      : "Today"
+    : day.toDateString() === tomorrow.toDateString()
+      ? es
+        ? "Mañana"
+        : "Tomorrow"
+      : es
+        ? "Próximamente"
+        : "Upcoming";
+}
+
+export function leadTime(item: Reminder, es: boolean) {
+  const n = Math.round(
+    (Date.parse(item.startsAt) - Date.parse(item.dueAt)) / 1000,
   );
+  const parts = [
+    Math.floor(n / 86400),
+    Math.floor(n / 3600) % 24,
+    Math.floor(n / 60) % 60,
+    n % 60,
+  ];
+  const units = ["d", "h", "min", "s"];
+  const duration = parts
+    .map((part, i) => (part ? part + " " + units[i] : ""))
+    .filter(Boolean)
+    .join(" ");
+  return duration + (es ? " antes" : " before");
 }

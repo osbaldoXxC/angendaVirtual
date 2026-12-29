@@ -212,7 +212,7 @@ export function checkedCreationFields(
   }
   const kind =
     modality[(mode ?? "presencial").toLowerCase() as keyof typeof modality];
-  if (!kind || (kind === "IN_PERSON") !== Boolean(address)) return null;
+  if (!kind || (kind !== "IN_PERSON" && address)) return null;
   const isRelative = !/^\d/u.test(date);
   const hasArticle = /\bel\s+$/iu.test(
     text.slice(0, match.indices[dayIndex]![0]),

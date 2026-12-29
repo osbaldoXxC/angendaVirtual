@@ -2,9 +2,11 @@ import type { Locale } from "./messages";
 
 export function ReassignmentProposal({
   patch,
+  targetAlias,
   locale,
 }: {
   patch: unknown;
+  targetAlias?: string;
   locale: Locale;
 }) {
   if (!patch || typeof patch !== "object" || Array.isArray(patch)) return null;
@@ -21,11 +23,8 @@ export function ReassignmentProposal({
     <div>
       <strong>{es ? "Reasignación propuesta" : "Proposed reassignment"}</strong>
       <p>
-        {es ? "Asignación" : "Assignment"}: {assignmentId}
-      </p>
-      <p>
-        {es ? "Colaborador de destino" : "Destination collaborator"}:{" "}
-        {targetAssigneeId}
+        {targetAlias ||
+          (es ? "Responsable no disponible" : "Assignee unavailable")}
       </p>
     </div>
   );

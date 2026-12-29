@@ -1,3 +1,4 @@
+import { LoadingSkeleton } from "./LoadingSkeleton";
 import { useEffect, useRef, useState } from "react";
 import { getWithSession, post } from "./http";
 import {
@@ -179,7 +180,10 @@ export function ReminderPreferences({
           : "Enter up to 20 unique offsets in milliseconds, separated by commas: from 60000 (1 minute) to 31536000000 (365 days). Leave empty for none."}
       </p>
       {active && busy && (
-        <p role="status">{es ? "Actualizando…" : "Updating…"}</p>
+        <p role="status">
+          <LoadingSkeleton shape="detail" />
+          {es ? "Actualizando…" : "Updating…"}
+        </p>
       )}
       {message && <p role="status">{message}</p>}
       <button

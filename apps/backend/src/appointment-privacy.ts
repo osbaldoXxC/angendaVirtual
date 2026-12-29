@@ -1,3 +1,4 @@
+import { teamAlias } from "./team-directory.js";
 import { createHash, randomUUID } from "node:crypto";
 import type { Prisma, PrismaClient } from "@prisma/client";
 import { z } from "zod";
@@ -63,9 +64,15 @@ async function lockRows(
   >`SELECT id FROM calendars WHERE owner_id = ${ownerId}::uuid FOR UPDATE`;
   if (!calendar) return null;
   const links = await tx.$queryRaw<
-    Array<{ assistant_id: string; status: string; revision: number }>
+    Array<{
+      assistant_id: string;
+      status: string;
+      revision: number;
+      username: string | null;
+    }>
   >`
-    SELECT l.assistant_id, l.status::text AS status, l.revision FROM owner_assistant_links l
+    SELECT l.assistant_id, l.status::text AS status, l.revision,p.username FROM owner_assistant_links l
+    LEFT JOIN user_profiles p ON p.user_id=l.assistant_id AND l.status='ACTIVE'
     WHERE l.owner_id = ${ownerId}::uuid AND l.assistant_id IN (
       SELECT assignee_id FROM appointment_assignments WHERE owner_id = ${ownerId}::uuid
         AND appointment_id = ${appointmentId}::uuid AND removed_at IS NULL
@@ -112,7 +119,19 @@ export async function previewPrivatization(
       viewerLinks: data.row.viewer_links,
       removedAssignments: data.assignments
         .filter((a) => a.assignee_id !== actor.userId)
-        .map((a) => ({ id: a.id, assigneeId: a.assignee_id })),
+        .map((a) => ({
+          id: a.id,
+          assigneeId: a.assignee_id,
+          alias: teamAlias(
+            actor.userId,
+            a.assignee_id,
+            data.links.find(
+              (link) =>
+                link.assistant_id === a.assignee_id &&
+                link.revision === a.link_revision,
+            )?.username,
+          ),
+        })),
       impactToken: impact(
         actor.userId,
         target.data,

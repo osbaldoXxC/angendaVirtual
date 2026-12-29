@@ -1,3 +1,4 @@
+import { LoadingSkeleton } from "./LoadingSkeleton";
 import { useEffect, useRef, useState } from "react";
 import { CustomModalityHistory } from "./CustomModalityHistory";
 import { getWithSession, post } from "./http";
@@ -162,6 +163,7 @@ export function CustomModalities({
   return (
     <section>
       <h2>{es ? "Modalidades personalizadas" : "Custom modalities"}</h2>
+      {busy && !pending && <LoadingSkeleton shape="list" locale={locale} />}
       <p>
         {es
           ? "Las modalidades personalizadas pueden usarse en citas civiles y con hora."

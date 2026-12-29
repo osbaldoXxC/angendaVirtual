@@ -1,3 +1,4 @@
+import { LoadingSkeleton } from "./LoadingSkeleton";
 import { useEffect, useRef, useState } from "react";
 import { getWithSession, post } from "./http";
 import type { Locale } from "./messages";
@@ -210,10 +211,8 @@ export function CivilAppointments({
       (!ownerId && !calendarId.trim()) ||
       !draft.title.trim() ||
       !draft.reason.trim() ||
-      !draft.place.trim() ||
       !draft.startDate ||
       (draft.modality === "CUSTOM" && !customModalityId) ||
-      (draft.modality === "IN_PERSON" && !draft.address.trim()) ||
       (draft.type === "ALL_DAY" &&
         (!draft.endDate || draft.endDate <= draft.startDate))
     ) {
@@ -344,6 +343,7 @@ export function CivilAppointments({
               : "Appointments without a time"}
         </h2>
       )}
+      {busy && !pending && <LoadingSkeleton shape="list" locale={locale} />}
       {message && <p role="status">{message}</p>}
       <fieldset disabled={busy || !!pending || created}>
         {(

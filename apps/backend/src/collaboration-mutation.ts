@@ -5,6 +5,7 @@ import { runAgendaMutation } from "./calendar-repository.js";
 // admission must also roll back authenticateAccessToken's activity update.
 const accepted = new Set([
   "acknowledged",
+  "accepted", // Invitation issued or explicitly consumed.
   "ok", // General reminder preferences.
   "assigned",
   "removed",

@@ -58,6 +58,7 @@ export class VoiceReviewSession {
     transcriptRevision: number;
   };
   #proposal?: VoiceProposal;
+  #pendingDelivery?: number;
   #active?: AbortController;
   readonly #privacy: VoicePrivacy;
 
@@ -104,6 +105,7 @@ export class VoiceReviewSession {
     this.#proposal = undefined;
     this.#pendingLearning = undefined;
     this.#preparing = false;
+    this.#pendingDelivery = undefined;
     this.#review.close();
   }
 
@@ -144,8 +146,17 @@ export class VoiceReviewSession {
     return { ...result, revision };
   }
 
+  discardTranscript(revision: number) {
+    if (revision === this.#revision) this.#clearTurn();
+  }
+
   edit(revision: number, text: unknown) {
-    if (!this.#transcript || revision !== this.#revision) return stale;
+    if (
+      !this.#transcript ||
+      revision !== this.#revision ||
+      this.#pendingDelivery !== undefined
+    )
+      return stale;
     const value = parseSttOutput({ status: "review_required", text });
     if (value.status !== "review_required")
       return { status: "invalid" } as const;
@@ -192,7 +203,7 @@ export class VoiceReviewSession {
       return revision === this.#revision ? result : stale;
     } finally {
       if (revision === this.#revision) {
-        this.#preparing = false;
+        this.#preparing = this.#pendingDelivery === revision;
         this.#active = undefined;
       }
     }
@@ -208,10 +219,15 @@ export class VoiceReviewSession {
       controls: readonly unknown[];
     },
     infer: TextInference,
+    onPendingDelivery?: (revision: number) => void,
   ) {
     if (!this.#sameScope(dispatch)) return unavailable;
     const edited = this.edit(input.revision, input.text);
     if (edited.status !== "review_required") return unavailable;
+    if (onPendingDelivery) {
+      this.#pendingDelivery = edited.revision;
+      onPendingDelivery(edited.revision);
+    }
     const result = await this.prepare(
       dispatch,
       token,
@@ -294,6 +310,18 @@ export class VoiceReviewSession {
     }
     this.#pendingLearning = undefined;
     return result;
+  }
+
+  finishReviewDelivery(revision: number, deliver: boolean) {
+    if (revision !== this.#pendingDelivery || revision !== this.#revision)
+      return false;
+    if (deliver) {
+      this.#pendingDelivery = undefined;
+      this.#preparing = false;
+    } else {
+      this.#clearTurn();
+    }
+    return true;
   }
 
   async contribute(
@@ -456,6 +484,7 @@ export class VoiceReviewSession {
   }
 
   async click(token: string, event: unknown) {
+    if (this.#pendingDelivery !== undefined) return unavailable;
     const proposal = this.#proposal;
     const confirm =
       typeof event === "object" &&
@@ -527,6 +556,7 @@ export class VoiceReviewSession {
   }
 
   async chooseAlternative(token: string, proposalId: string, startsAt: string) {
+    if (this.#pendingDelivery !== undefined) return unavailable;
     const proposal = this.#proposal;
     const available = () =>
       proposal &&

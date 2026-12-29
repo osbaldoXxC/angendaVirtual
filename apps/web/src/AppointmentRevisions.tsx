@@ -1,3 +1,4 @@
+import { LoadingSkeleton } from "./LoadingSkeleton";
 import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 import { appointmentIconLabel } from "./AppointmentIcon";
 import { getWithSession } from "./http";
@@ -177,7 +178,8 @@ function renderDiff({
     if (typeof value === "boolean") return labels[String(value)][language];
     return typeof value === "string" ? value : "";
   };
-  const changes = fields.flatMap(([key, es, en]) => {
+  type Change = { label: string; before: string; after: string };
+  const changes = fields.flatMap<Change>(([key, es, en]) => {
     const newValue = display(after[key]);
     const oldValue = display(before?.[key]);
     // Old category snapshots may be missing. Only compare recorded values.
@@ -420,7 +422,10 @@ export function AppointmentRevisions({
       </div>
       <div id={id} hidden={!open} aria-busy={busy}>
         {busy && (
-          <p role="status">{es ? "Cargando historial…" : "Loading history…"}</p>
+          <p role="status">
+            <LoadingSkeleton shape="list" />
+            {es ? "Cargando historial…" : "Loading history…"}
+          </p>
         )}
         {error && (
           <>

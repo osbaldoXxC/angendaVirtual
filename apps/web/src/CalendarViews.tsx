@@ -1,3 +1,6 @@
+import { ViewPositionContext } from "./view-position";
+import { useContext } from "react";
+import { LoadingSkeleton } from "./LoadingSkeleton";
 import { images } from "./brand-assets";
 import { agendaAmbience } from "../../../config/agenda-ambience";
 import { useEventStyle } from "./Appearance";
@@ -34,10 +37,10 @@ export function CalendarViews({
   onAri,
   onShared,
   onSearch,
+  rangeRevision,
   civilRevision,
-  night = false,
+  creation,
 }: {
-  night?: boolean;
   locale: Locale;
   appointments: Appointment[];
   partial: boolean;
@@ -48,14 +51,22 @@ export function CalendarViews({
   onAri?: () => void;
   onShared?: () => void;
   onSearch?: () => void;
+  rangeRevision?: number;
   civilRevision?: number;
+  creation?: "timed" | "civil" | null;
 }) {
   const eventStyle = useEventStyle();
   const [civilId, setCivilId] = useState<string | null>(null);
   const [civilPending, setCivilPending] = useState(false);
   const es = locale === "es-MX";
-  const [anchor, setAnchor] = useState(() => dayStart(new Date()));
-  const [mode, setMode] = useState<ViewMode>("day");
+  const position = useContext(ViewPositionContext);
+  const [anchor, setAnchor] = useState(
+    () => position?.calendar?.anchor ?? dayStart(new Date()),
+  );
+  const [mode, setMode] = useState<ViewMode>(position?.calendar?.mode ?? "day");
+  useEffect(() => {
+    if (position) position.calendar = { mode, anchor };
+  }, [position, mode, anchor]);
   const [ambience, setAmbience] = useState(() => agendaAmbience(new Date()));
   useEffect(() => {
     const timer = setInterval(
@@ -92,13 +103,27 @@ export function CalendarViews({
   const timed = useTimedCalendar(
     start.toISOString(),
     end.toISOString(),
-    appointments,
+    rangeRevision ?? appointments,
     onUnauthorized,
   );
   const loading = timed.state === "loading" || civil.state === "loading";
   const failed = timed.state === "error" || civil.state === "error";
   const hasMore = Boolean(timed.cursor || civil.cursor);
-  const empty = !timed.items.length && !civil.items.length;
+  const timedRows = timed.snapshot ?? timed.items;
+  const civilRows = civil.snapshot ?? civil.items;
+  const empty = !timedRows.length && !civilRows.length;
+  const [adding, setAdding] = useState<typeof creation>(null);
+  useEffect(() => {
+    setAdding(creation);
+  }, [rangeRevision, creation]);
+  useEffect(() => {
+    if (!loading) setAdding(null);
+  }, [loading]);
+  const pendingRow =
+    (timed.state === "loading" &&
+      (timed.snapshot === undefined || !!timed.cursor || adding === "timed")) ||
+    (civil.state === "loading" &&
+      (civil.snapshot === undefined || !!civil.cursor || adding === "civil"));
   const periodFormat = new Intl.DateTimeFormat(locale, { dateStyle: "medium" });
   const timeFormat = new Intl.DateTimeFormat(locale, {
     dateStyle: "short",
@@ -119,7 +144,7 @@ export function CalendarViews({
   const matches = (day: Date) => {
     const next = addDays(day, 1),
       key = dateKey(day);
-    const scheduled = timed.items
+    const scheduled = timedRows
       .filter((item) => {
         const at = new Date(item.startsAt);
         return item.endsAt
@@ -127,7 +152,7 @@ export function CalendarViews({
           : at >= day && at < next;
       })
       .sort((a, b) => Date.parse(a.startsAt) - Date.parse(b.startsAt));
-    const allDay = civil.items.filter((item) =>
+    const allDay = civilRows.filter((item) =>
       item.type === "DATE_ONLY"
         ? item.startDate === key
         : item.startDate <= key && !!item.endDate && key < item.endDate,
@@ -170,7 +195,6 @@ export function CalendarViews({
   });
   const title = readableDate.format(anchor);
   const zone = timeFormat.resolvedOptions().timeZone;
-  const dayAtNight = night && mode === "day";
   function choose(date: Date) {
     setAnchor(date);
     setMode("day");
@@ -193,6 +217,19 @@ export function CalendarViews({
           <h2 id="calendar-title" tabIndex={-1}>
             {es ? "Mi agenda" : "My agenda"}
           </h2>
+          {onShared && (
+            <button
+              type="button"
+              className="av-switch-agenda"
+              disabled={disabled}
+              onClick={onShared}
+              aria-label={es ? "Agenda compartida" : "Shared agenda"}
+              title={es ? "Agenda compartida" : "Shared agenda"}
+            >
+              <Glyph name="requests" />
+              <span>{es ? "Agendas compartidas" : "Shared agendas"}</span>
+            </button>
+          )}
         </div>
         <div className="calendar-heading-actions">
           {onSearch && (
@@ -229,19 +266,6 @@ export function CalendarViews({
           >
             <summary>{es ? "Más acciones" : "More actions"}</summary>
             <div className="calendar-more-panel">
-              {onShared && (
-                <button
-                  type="button"
-                  className="calendar-shared"
-                  disabled={disabled}
-                  onClick={onShared}
-                  aria-label={es ? "Agenda compartida" : "Shared agenda"}
-                  title={es ? "Agenda compartida" : "Shared agenda"}
-                >
-                  <Glyph name="requests" />
-                  <span>{es ? "Agenda compartida" : "Shared agenda"}</span>
-                </button>
-              )}
               {onAri && (
                 <button type="button" onClick={onAri}>
                   <Glyph name="assistant" />
@@ -272,7 +296,7 @@ export function CalendarViews({
       </div>
       {mode === "day" && (
         <div className="av-welcome" data-ambience={ambience}>
-          {night ? (
+          {ambience === "night" ? (
             <NightLake />
           ) : (
             <img
@@ -337,11 +361,6 @@ export function CalendarViews({
               es ? "Navegación del calendario" : "Calendar navigation"
             }
           >
-            {dayAtNight && (
-              <strong className="night-schedule-heading">
-                {es ? "Mis citas" : "Schedule"}
-              </strong>
-            )}
             <div className="calendar-period">
               <button
                 type="button"
@@ -352,7 +371,7 @@ export function CalendarViews({
                 {es ? "Período anterior" : "Previous period"}
               </button>
               <strong>
-                {!night && mode === "day" && dateKey(anchor) === today
+                {mode === "day" && dateKey(anchor) === today
                   ? es
                     ? "Mis citas"
                     : "Schedule"
@@ -400,20 +419,9 @@ export function CalendarViews({
             </div>
           </div>
           <p className="calendar-range" aria-live="polite" aria-atomic="true">
-            {dayAtNight ? (
-              <>
-                <Glyph name="clock" />
-                <span title={zone}>
-                  {es && zone === "America/Mexico_City"
-                    ? "Ciudad de México"
-                    : zone.replaceAll("_", " ")}
-                </span>
-              </>
-            ) : (
-              periodFormat.format(start)
-            )}
+            {periodFormat.format(start)}
             {mode !== "day" && ` – ${periodFormat.format(addDays(end, -1))}`}
-            {!dayAtNight && mode !== "week" && (
+            {mode !== "week" && (
               <>
                 {" · "}
                 {es ? "Zona horaria" : "Time zone"}: {zone}
@@ -422,7 +430,13 @@ export function CalendarViews({
           </p>
           <div role="status" aria-atomic="true">
             {loading ? (
-              <p>{es ? "Cargando citas…" : "Loading appointments…"}</p>
+              pendingRow ? (
+                <p>{es ? "Cargando citas…" : "Loading appointments…"}</p>
+              ) : (
+                <span className="av-skeleton-label">
+                  {es ? "Actualizando citas…" : "Refreshing appointments…"}
+                </span>
+              )
             ) : failed ? (
               <p>
                 {es
@@ -435,8 +449,8 @@ export function CalendarViews({
                   ? "Vista parcial. Carga más citas al final del calendario."
                   : "Partial view. Load more appointments below the calendar."}
               </p>
-            ) : empty && dayAtNight ? (
-              <div className="night-empty">
+            ) : empty && mode === "day" ? (
+              <div className="calendar-empty-day">
                 <EmptySchedule />
                 <strong>
                   {dateKey(anchor) === today
@@ -469,6 +483,7 @@ export function CalendarViews({
               </p>
             ) : null}
           </div>
+          {mode !== "day" && pendingRow && <LoadingSkeleton shape="event" />}
           {mode === "month" && (
             <div className="calendar-weekdays" aria-hidden="true">
               {Array.from({ length: 7 }, (_, index) => {
@@ -529,7 +544,11 @@ export function CalendarViews({
                     <button
                       type="button"
                       aria-haspopup="dialog"
-                      disabled={disabled || civilPending}
+                      disabled={
+                        disabled ||
+                        civilPending ||
+                        (civil.state === "loading" && !civil.cursor)
+                      }
                       onClick={() => setCivilId(item.id)}
                     >
                       {item.title}
@@ -631,7 +650,10 @@ export function CalendarViews({
                         type="button"
                         aria-haspopup="dialog"
                         data-calendar-appointment={item.id}
-                        disabled={disabled}
+                        disabled={
+                          disabled ||
+                          (timed.state === "loading" && !timed.cursor)
+                        }
                         onClick={() => onOpen(item.id)}
                       >
                         {item.title}
@@ -745,6 +767,9 @@ export function CalendarViews({
                       <>
                         {scheduled.map(timedEvent)}
                         {civilEvents}
+                        {mode === "day" && pendingRow && (
+                          <LoadingSkeleton shape="event" />
+                        )}
                       </>
                     )}
                   </li>

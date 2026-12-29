@@ -1,0 +1,420 @@
+{
+  "version": "validation-review-es-v1",
+  "scope": "diagnostic only; weak labels unchanged",
+  "validation_sha256": "771756418433992eafbf8b20e0a7d3c2f815cf5adda14d0db8df5bb172486c86",
+  "validation_count": 139,
+  "findings": [
+    {
+      "id": "ML02-CAND-3072",
+      "original_sha256": "9aaf43d911bbfcb70e2ba15fb6557f37382eac8cdb9a49cebde924a10db910fd",
+      "intent": "CHECK_AVAILABILITY",
+      "signals": [
+        {
+          "kind": "time",
+          "issue": "subspan",
+          "start": 45,
+          "end": 70
+        }
+      ]
+    },
+    {
+      "id": "ML02-CAND-3082",
+      "original_sha256": "9b97b9891c9c51857b9bf834f594473529e32163e6e6382851b89fe9cc21c473",
+      "intent": "CHECK_AVAILABILITY",
+      "signals": [
+        {
+          "kind": "time",
+          "issue": "subspan",
+          "start": 64,
+          "end": 89
+        }
+      ]
+    },
+    {
+      "id": "ML02-CAND-3112",
+      "original_sha256": "951bfdd3e8f6a6401fd13c164c38789249429bcf50f63a3705514fb1c5e32732",
+      "intent": "CHECK_AVAILABILITY",
+      "signals": [
+        {
+          "kind": "time",
+          "issue": "subspan",
+          "start": 46,
+          "end": 71
+        }
+      ]
+    },
+    {
+      "id": "ML02-CAND-3142",
+      "original_sha256": "6ee412576ab266429568aa7bb90ae0ecc87d5e1cbab5471dbe45afe4b6d82be6",
+      "intent": "CHECK_AVAILABILITY",
+      "signals": [
+        {
+          "kind": "time",
+          "issue": "subspan",
+          "start": 53,
+          "end": 76
+        }
+      ]
+    },
+    {
+      "id": "ML02-CAND-3152",
+      "original_sha256": "f5e0332262505596ae9f2df095251aa2f1a6538aac67e9733f41305d8f540995",
+      "intent": "CHECK_AVAILABILITY",
+      "signals": [
+        {
+          "kind": "time",
+          "issue": "subspan",
+          "start": 55,
+          "end": 81
+        }
+      ]
+    },
+    {
+      "id": "ML02-CAND-3162",
+      "original_sha256": "0ee8d8b8f6e8fda080c115e61688e4533ab2cfa694b034cfb03c9c033a9dea5d",
+      "intent": "CHECK_AVAILABILITY",
+      "signals": [
+        {
+          "kind": "time",
+          "issue": "subspan",
+          "start": 61,
+          "end": 85
+        }
+      ]
+    },
+    {
+      "id": "ML02-CAND-3172",
+      "original_sha256": "b8525b130107eddaa45c71d7f4b0e22bcd843fcce2de83e2c841fe20450513dc",
+      "intent": "CHECK_AVAILABILITY",
+      "signals": [
+        {
+          "kind": "time",
+          "issue": "subspan",
+          "start": 67,
+          "end": 95
+        }
+      ]
+    },
+    {
+      "id": "ML02-CAND-3182",
+      "original_sha256": "3b6b444c4fed1e3b4bd9c8d837e6851c2ba106b3d0acfaa1e72863a87e4e4b12",
+      "intent": "CHECK_AVAILABILITY",
+      "signals": [
+        {
+          "kind": "time",
+          "issue": "subspan",
+          "start": 67,
+          "end": 95
+        }
+      ]
+    },
+    {
+      "id": "ML02-CAND-3192",
+      "original_sha256": "9a5b0ebbf2c62d6cf4f68c5450cc01b8a63fdf7ba4fda667527b6fea09ef34b8",
+      "intent": "CHECK_AVAILABILITY",
+      "signals": [
+        {
+          "kind": "time",
+          "issue": "subspan",
+          "start": 65,
+          "end": 90
+        }
+      ]
+    },
+    {
+      "id": "ML02-CAND-3201",
+      "original_sha256": "24420cf6a95e0614e26f7c2f1b33c17b2c3749f0c31343a7f6fa19ed7642e729",
+      "intent": "UPDATE_EVENT",
+      "signals": [
+        {
+          "kind": "reference",
+          "issue": "omission",
+          "start": 20,
+          "end": 34
+        },
+        {
+          "kind": "title",
+          "issue": "omission",
+          "start": 64,
+          "end": 79
+        }
+      ]
+    },
+    {
+      "id": "ML02-CAND-3211",
+      "original_sha256": "32a4d25713afdd893e38eac34d1e2b6d6f38beb7f66ecbbb91949bf4d1be44f9",
+      "intent": "UPDATE_EVENT",
+      "signals": [
+        {
+          "kind": "reference",
+          "issue": "omission",
+          "start": 20,
+          "end": 37
+        },
+        {
+          "kind": "title",
+          "issue": "omission",
+          "start": 68,
+          "end": 82
+        }
+      ]
+    },
+    {
+      "id": "ML02-CAND-3221",
+      "original_sha256": "a0a4132cf01c3d95267cce65bbce6e3e81feb0925cb1a373aea3e4c83c681b37",
+      "intent": "UPDATE_EVENT",
+      "signals": [
+        {
+          "kind": "reference",
+          "issue": "omission",
+          "start": 20,
+          "end": 34
+        },
+        {
+          "kind": "title",
+          "issue": "omission",
+          "start": 66,
+          "end": 86
+        }
+      ]
+    },
+    {
+      "id": "ML02-CAND-3231",
+      "original_sha256": "b4b585301d37ef76692c44a207001c04c5ffe70dde7bef30744a95fa39ac487b",
+      "intent": "UPDATE_EVENT",
+      "signals": [
+        {
+          "kind": "reference",
+          "issue": "omission",
+          "start": 20,
+          "end": 38
+        },
+        {
+          "kind": "title",
+          "issue": "omission",
+          "start": 69,
+          "end": 86
+        }
+      ]
+    },
+    {
+      "id": "ML02-CAND-3241",
+      "original_sha256": "6f28bd7d4ef413f1cfd67f4fa8bcfbd9bf2f298e94feb0409cafceca14069862",
+      "intent": "UPDATE_EVENT",
+      "signals": [
+        {
+          "kind": "reference",
+          "issue": "omission",
+          "start": 20,
+          "end": 38
+        },
+        {
+          "kind": "title",
+          "issue": "omission",
+          "start": 65,
+          "end": 85
+        }
+      ]
+    },
+    {
+      "id": "ML02-CAND-3251",
+      "original_sha256": "e81100cae5460f18741a0519ae7fd6d4a88990701834e8f03dac6cce7b883828",
+      "intent": "UPDATE_EVENT",
+      "signals": [
+        {
+          "kind": "reference",
+          "issue": "omission",
+          "start": 20,
+          "end": 38
+        },
+        {
+          "kind": "title",
+          "issue": "omission",
+          "start": 65,
+          "end": 88
+        }
+      ]
+    },
+    {
+      "id": "ML02-CAND-3261",
+      "original_sha256": "1685d5cfc015d7b802efe2d1a4922906d969336e03f89001c70eeb7f8c13a4f8",
+      "intent": "UPDATE_EVENT",
+      "signals": [
+        {
+          "kind": "reference",
+          "issue": "omission",
+          "start": 20,
+          "end": 44
+        },
+        {
+          "kind": "title",
+          "issue": "omission",
+          "start": 76,
+          "end": 94
+        }
+      ]
+    },
+    {
+      "id": "ML02-CAND-3271",
+      "original_sha256": "1b86527e868ee3ed7d2ae8ce9a9aa9e45b2f77e268a501d5f9c59db0a7bf8d03",
+      "intent": "UPDATE_EVENT",
+      "signals": [
+        {
+          "kind": "reference",
+          "issue": "omission",
+          "start": 20,
+          "end": 39
+        },
+        {
+          "kind": "title",
+          "issue": "omission",
+          "start": 70,
+          "end": 95
+        }
+      ]
+    },
+    {
+      "id": "ML02-CAND-3281",
+      "original_sha256": "e1f1e36a4bbf099001eec794236c62df72c745257c4924fd1d7c3573d3ac0b2f",
+      "intent": "UPDATE_EVENT",
+      "signals": [
+        {
+          "kind": "reference",
+          "issue": "omission",
+          "start": 20,
+          "end": 37
+        },
+        {
+          "kind": "title",
+          "issue": "omission",
+          "start": 66,
+          "end": 80
+        }
+      ]
+    },
+    {
+      "id": "ML02-CAND-3291",
+      "original_sha256": "803b6cad1c29252f03e17a6e0cc2ca8e96e89e06269d567bebbd32a2d4660b37",
+      "intent": "UPDATE_EVENT",
+      "signals": [
+        {
+          "kind": "reference",
+          "issue": "omission",
+          "start": 20,
+          "end": 34
+        },
+        {
+          "kind": "title",
+          "issue": "omission",
+          "start": 66,
+          "end": 88
+        }
+      ]
+    },
+    {
+      "id": "ML02-CAND-3311",
+      "original_sha256": "ab8542534878e1519ebadb7a9fee051583ea65ef8c55a7e85ad81e0dcb907363",
+      "intent": "UPDATE_EVENT",
+      "signals": [
+        {
+          "kind": "reference",
+          "issue": "omission",
+          "start": 20,
+          "end": 43
+        },
+        {
+          "kind": "title",
+          "issue": "omission",
+          "start": 71,
+          "end": 92
+        }
+      ]
+    },
+    {
+      "id": "ML02-CAND-3321",
+      "original_sha256": "6c05341737cc6c896c28e21ad8d809deab6c1da82c7fecad950e43f4825e246a",
+      "intent": "UPDATE_EVENT",
+      "signals": [
+        {
+          "kind": "reference",
+          "issue": "omission",
+          "start": 20,
+          "end": 43
+        },
+        {
+          "kind": "title",
+          "issue": "omission",
+          "start": 72,
+          "end": 92
+        }
+      ]
+    },
+    {
+      "id": "ML02-CAND-3331",
+      "original_sha256": "a82ca4af39443ffc0afb05dc9b800a435de1aa736f9a1082584f19344e09e137",
+      "intent": "UPDATE_EVENT",
+      "signals": [
+        {
+          "kind": "reference",
+          "issue": "omission",
+          "start": 20,
+          "end": 43
+        },
+        {
+          "kind": "title",
+          "issue": "omission",
+          "start": 70,
+          "end": 94
+        }
+      ]
+    },
+    {
+      "id": "ML02-CAND-3341",
+      "original_sha256": "fdcfbeac36cacd230d5a601d88d69befc6c707f9234ec002f830b0bec8f7ef50",
+      "intent": "UPDATE_EVENT",
+      "signals": [
+        {
+          "kind": "reference",
+          "issue": "omission",
+          "start": 20,
+          "end": 40
+        },
+        {
+          "kind": "title",
+          "issue": "omission",
+          "start": 67,
+          "end": 92
+        }
+      ]
+    }
+  ],
+  "counts": [
+    {
+      "intent": "CHECK_AVAILABILITY",
+      "kind": "time",
+      "issue": "subspan",
+      "count": 9
+    },
+    {
+      "intent": "UPDATE_EVENT",
+      "kind": "reference",
+      "issue": "omission",
+      "count": 14
+    },
+    {
+      "intent": "UPDATE_EVENT",
+      "kind": "title",
+      "issue": "omission",
+      "count": 14
+    }
+  ],
+  "limitations": [
+    "Pattern-based signals are incomplete and require owner review.",
+    "CHANGE versus EVENT_TITLE remains undecided."
+  ],
+  "owner_approved": false,
+  "training_used": false,
+  "model_evaluated": false,
+  "test_accessed": false,
+  "holdout_accessed": false
+}

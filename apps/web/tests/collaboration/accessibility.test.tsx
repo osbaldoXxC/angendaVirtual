@@ -92,9 +92,7 @@ it.runIf(Boolean(axePath))(
           await page
             .getByRole("button", {
               name:
-                locale === "es-MX"
-                  ? "Acusar asignación"
-                  : "Acknowledge assignment",
+                locale === "es-MX" ? "Confirmar recibido" : "Confirm receipt",
             })
             .press("Enter");
           await page

@@ -35,34 +35,54 @@ _MODES = {'virtual':'VIRTUAL','telefónica':'PHONE','telefonica':'PHONE','presen
 _TEMPORAL = frozenset(("DATE","END_DATE","EVENT_TYPE","AVAILABILITY","TIME","END_TIME","DURATION","TIME_ZONE","WEEKDAY"))
 
 
+def _crf_spans(prediction):
+    if (not isinstance(prediction, dict) or prediction.get("status") != "experimental_candidate"
+            or prediction.get("intent") != "CREATE_EVENT" or prediction.get("entity_source") != "crf"):
+        return None
+    spans = prediction.get("entities")
+    if isinstance(spans, list) and all(isinstance(span, dict) for span in spans):
+        return spans
+
+
+def _temporal_spans(spans):
+    return [span for span in spans if span.get("label") in _TEMPORAL]
+
+
 def consistent_dates(entities, prediction):
     """Use only the specialist's temporal spans as a veto, never as field values."""
-    if (not isinstance(prediction,dict) or prediction.get("status")!="experimental_candidate" or
-            prediction.get("intent")!="CREATE_EVENT" or prediction.get("entity_source")!="crf"):
-        return False
-    expected=[dict(label=e["label"],start=e["start"],end=e["end"],text=e["value"])
-              for e in entities if e["label"] in _TEMPORAL]
-    found=prediction.get("entities")
-    return (isinstance(found,list) and all(isinstance(e,dict) for e in found) and
-            [e for e in found if e.get("label") in _TEMPORAL]==expected)
+    expected = [dict(label=e["label"], start=e["start"], end=e["end"], text=e["value"])
+                for e in entities if e["label"] in _TEMPORAL]
+    found = _crf_spans(prediction)
+    return found is not None and _temporal_spans(found) == expected
 
 
-def verify_short_civil(text,dates,short):
-    """A second decoder can veto one bare title. Never supply inferred field values."""
-    result=dates(text)
-    match=_PARTIAL.fullmatch(text)
-    if not match or not match["title_dictated"] or not match["title_dictated"].isalpha():
+def verify_short_civil(text, dates, short, *, reconcile_range=False):
+    """Check bare titles and optionally corroborate the end role of an inclusive range."""
+    result = dates(text)
+    match = _PARTIAL.fullmatch(text)
+    if not match:
         return result
-    answer=short(text)
-    if (not isinstance(answer,dict) or answer.get("status")!="experimental_candidate" or
-            answer.get("intent")!="CREATE_EVENT" or answer.get("entity_source")!="crf" or
-            not isinstance(answer.get("entities"),list) or
-            not all(isinstance(e,dict) for e in answer["entities"])):
-        return {"status":"title_conflict"}
-    start,end=match.span("title_dictated")
-    expected=dict(label="EVENT_TITLE",start=start,end=end,text=text[start:end])
-    if [e for e in answer["entities"] if e.get("label")=="EVENT_TITLE"]!=[expected]:
-        return {"status":"title_conflict"}
+
+    check_title = bool(match["title_dictated"] and match["title_dictated"].isalpha())
+    date_spans = _crf_spans(result) if reconcile_range and match["last"] else None
+    start, end = match.span("last")
+    last_as_date = dict(label="DATE", start=start, end=end, text=match["last"])
+    check_end = date_spans is not None and last_as_date in date_spans
+    if not (check_title or check_end):
+        return result
+
+    corroboration = _crf_spans(short(text))
+    if check_title:
+        start, end = match.span("title_dictated")
+        expected = dict(label="EVENT_TITLE", start=start, end=end, text=match["title_dictated"])
+        if corroboration is None or [span for span in corroboration if span.get("label") == "EVENT_TITLE"] != [expected]:
+            return {"status": "title_conflict"}
+    if check_end and corroboration is not None:
+        # The general decoder can label both endpoints DATE. Compare the full temporal
+        # sequences after correcting only the role of the exact literal ending span.
+        reconciled = [dict(span, label="END_DATE") if span == last_as_date else span for span in date_spans]
+        if _temporal_spans(reconciled) == _temporal_spans(corroboration):
+            return dict(result, entities=reconciled)
     return result
 
 

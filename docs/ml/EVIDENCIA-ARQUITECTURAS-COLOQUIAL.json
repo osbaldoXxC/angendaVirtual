@@ -1,0 +1,1246 @@
+{
+  "design": {
+    "parent": "c4f0bd1ea8ec7141f224e903b8455b7859b5159204ce9d69e65fe7176307b1fb",
+    "recipe": {
+      "seeds": [
+        101,
+        202,
+        303,
+        404,
+        505
+      ],
+      "epochs": 8,
+      "batch": 64,
+      "lr": 0.006,
+      "weight_decay": 0.0001,
+      "embedding": 32,
+      "hidden": 32,
+      "layers": 1,
+      "heads": 4,
+      "feedforward": 64,
+      "max_positions": 96,
+      "selection": "mean exact frames, then entity micro F1, then intent; no seed selection",
+      "torch": "2.15.0+cpu",
+      "grid": [
+        [
+          "bigru",
+          0.1
+        ],
+        [
+          "bigru",
+          0.3
+        ],
+        [
+          "bilstm",
+          0.1
+        ],
+        [
+          "bilstm",
+          0.3
+        ],
+        [
+          "transformer",
+          0.1
+        ],
+        [
+          "transformer",
+          0.3
+        ]
+      ],
+      "version": 1
+    },
+    "train": 1904,
+    "internal": 497,
+    "fit_order": "e57fe1b42e14f6d62f164b550e3ca787f4a7d46e8bbb45097939dbcc25808ff2",
+    "excluded": "ed00cd2d05f7ce1dedd2d104e7c331378dcbaf86c7f74bb925b9553999e0d8b7",
+    "vocabulary": "ee56bc60dee9201452cbd691ed1701e74573bf7fd4c60db67982ab6fc478323b",
+    "labels": "7219ff94de0a0a83d3ea7b07a263fc1c359dde66b1354315126852989ac47cdf",
+    "source": "48272166a3bbeb8433db8b0f07ff3c43e79b4e04ca2fe0fc15eea98cabe9ce73"
+  },
+  "trials": [
+    {
+      "architecture": "bigru",
+      "dropout": 0.1,
+      "runs": [
+        {
+          "identity": {
+            "design": "505750758ba338b453099701b799f72a7dbaac56f63f4e41c24c4220bad73ab3",
+            "architecture": "bigru",
+            "config": {
+              "vocab_size": 1293,
+              "pad_id": 0,
+              "intention_count": 28,
+              "tag_count": 77,
+              "embedding_size": 32,
+              "hidden_size": 32,
+              "layers": 1,
+              "dropout": 0.1,
+              "attention_heads": 4,
+              "feedforward_size": 64,
+              "max_positions": 96
+            },
+            "seed": 101
+          },
+          "directory": "joint-d9fce9f2779be1c3e918aade",
+          "sha256": "0615942c1f18975f9285e49d242a879fa2de8e18941d1007fdc98e5d0f48d0b2",
+          "metrics": {
+            "intent_correct": 317,
+            "exact_entities": 131,
+            "exact_frames": 76,
+            "frame_accuracy": 0.1529175050301811,
+            "entity_micro_f1": 0.4134154688569473,
+            "missed_refusals": 30,
+            "false_refusals": 5
+          },
+          "parameters": 60873
+        },
+        {
+          "identity": {
+            "design": "505750758ba338b453099701b799f72a7dbaac56f63f4e41c24c4220bad73ab3",
+            "architecture": "bigru",
+            "config": {
+              "vocab_size": 1293,
+              "pad_id": 0,
+              "intention_count": 28,
+              "tag_count": 77,
+              "embedding_size": 32,
+              "hidden_size": 32,
+              "layers": 1,
+              "dropout": 0.1,
+              "attention_heads": 4,
+              "feedforward_size": 64,
+              "max_positions": 96
+            },
+            "seed": 202
+          },
+          "directory": "joint-eb74eb95a1a89919bc2d29c3",
+          "sha256": "6ad436c3d771d9b65a6f5ad713eb11ea65eedd0a730fe4de08b82922e6b6b9a1",
+          "metrics": {
+            "intent_correct": 342,
+            "exact_entities": 161,
+            "exact_frames": 116,
+            "frame_accuracy": 0.23340040241448692,
+            "entity_micro_f1": 0.5396600566572238,
+            "missed_refusals": 13,
+            "false_refusals": 3
+          },
+          "parameters": 60873
+        },
+        {
+          "identity": {
+            "design": "505750758ba338b453099701b799f72a7dbaac56f63f4e41c24c4220bad73ab3",
+            "architecture": "bigru",
+            "config": {
+              "vocab_size": 1293,
+              "pad_id": 0,
+              "intention_count": 28,
+              "tag_count": 77,
+              "embedding_size": 32,
+              "hidden_size": 32,
+              "layers": 1,
+              "dropout": 0.1,
+              "attention_heads": 4,
+              "feedforward_size": 64,
+              "max_positions": 96
+            },
+            "seed": 303
+          },
+          "directory": "joint-129c8979dff10073df3ddb80",
+          "sha256": "c4365b13824ffac76197650ee51ac5724973d60e76969cc7562e57a0da63ae5c",
+          "metrics": {
+            "intent_correct": 320,
+            "exact_entities": 131,
+            "exact_frames": 88,
+            "frame_accuracy": 0.17706237424547283,
+            "entity_micro_f1": 0.49684490202590503,
+            "missed_refusals": 30,
+            "false_refusals": 0
+          },
+          "parameters": 60873
+        },
+        {
+          "identity": {
+            "design": "505750758ba338b453099701b799f72a7dbaac56f63f4e41c24c4220bad73ab3",
+            "architecture": "bigru",
+            "config": {
+              "vocab_size": 1293,
+              "pad_id": 0,
+              "intention_count": 28,
+              "tag_count": 77,
+              "embedding_size": 32,
+              "hidden_size": 32,
+              "layers": 1,
+              "dropout": 0.1,
+              "attention_heads": 4,
+              "feedforward_size": 64,
+              "max_positions": 96
+            },
+            "seed": 404
+          },
+          "directory": "joint-defe8faae91eff28ba9d84c9",
+          "sha256": "bc264b701a0873a060954dc09536c081aadc7bd677495941cbb1677e18a41550",
+          "metrics": {
+            "intent_correct": 304,
+            "exact_entities": 122,
+            "exact_frames": 75,
+            "frame_accuracy": 0.15090543259557343,
+            "entity_micro_f1": 0.45772787318361957,
+            "missed_refusals": 25,
+            "false_refusals": 1
+          },
+          "parameters": 60873
+        },
+        {
+          "identity": {
+            "design": "505750758ba338b453099701b799f72a7dbaac56f63f4e41c24c4220bad73ab3",
+            "architecture": "bigru",
+            "config": {
+              "vocab_size": 1293,
+              "pad_id": 0,
+              "intention_count": 28,
+              "tag_count": 77,
+              "embedding_size": 32,
+              "hidden_size": 32,
+              "layers": 1,
+              "dropout": 0.1,
+              "attention_heads": 4,
+              "feedforward_size": 64,
+              "max_positions": 96
+            },
+            "seed": 505
+          },
+          "directory": "joint-0a564bf4c560e93dc352c184",
+          "sha256": "22c002570ae1825d04b3a6e9310e290aa010f94aec8320480d20fea7dc3a400e",
+          "metrics": {
+            "intent_correct": 324,
+            "exact_entities": 132,
+            "exact_frames": 92,
+            "frame_accuracy": 0.1851106639839034,
+            "entity_micro_f1": 0.5544621649134713,
+            "missed_refusals": 33,
+            "false_refusals": 4
+          },
+          "parameters": 60873
+        }
+      ],
+      "summary": {
+        "intent_correct": {
+          "mean": 321.4,
+          "sd": 12.289833196589774
+        },
+        "exact_entities": {
+          "mean": 135.4,
+          "sd": 13.305637902783918
+        },
+        "exact_frames": {
+          "mean": 89.4,
+          "sd": 14.853955702101713
+        },
+        "frame_accuracy": {
+          "mean": 0.17987927565392353,
+          "sd": 0.02988723481308192
+        },
+        "entity_micro_f1": {
+          "mean": 0.4924220931274334,
+          "sd": 0.052049385241976574
+        },
+        "missed_refusals": {
+          "mean": 26.2,
+          "sd": 7.0823724838503095
+        },
+        "false_refusals": {
+          "mean": 2.6,
+          "sd": 1.8547236990991407
+        }
+      }
+    },
+    {
+      "architecture": "bigru",
+      "dropout": 0.3,
+      "runs": [
+        {
+          "identity": {
+            "design": "505750758ba338b453099701b799f72a7dbaac56f63f4e41c24c4220bad73ab3",
+            "architecture": "bigru",
+            "config": {
+              "vocab_size": 1293,
+              "pad_id": 0,
+              "intention_count": 28,
+              "tag_count": 77,
+              "embedding_size": 32,
+              "hidden_size": 32,
+              "layers": 1,
+              "dropout": 0.3,
+              "attention_heads": 4,
+              "feedforward_size": 64,
+              "max_positions": 96
+            },
+            "seed": 101
+          },
+          "directory": "joint-fde491d221ef76849600903e",
+          "sha256": "2597bf0d79dd69f4c7ab4db3bd79c60d78c2efa802b8c8b74ff12d5a8a669c64",
+          "metrics": {
+            "intent_correct": 326,
+            "exact_entities": 129,
+            "exact_frames": 76,
+            "frame_accuracy": 0.1529175050301811,
+            "entity_micro_f1": 0.38753285767930906,
+            "missed_refusals": 29,
+            "false_refusals": 7
+          },
+          "parameters": 60873
+        },
+        {
+          "identity": {
+            "design": "505750758ba338b453099701b799f72a7dbaac56f63f4e41c24c4220bad73ab3",
+            "architecture": "bigru",
+            "config": {
+              "vocab_size": 1293,
+              "pad_id": 0,
+              "intention_count": 28,
+              "tag_count": 77,
+              "embedding_size": 32,
+              "hidden_size": 32,
+              "layers": 1,
+              "dropout": 0.3,
+              "attention_heads": 4,
+              "feedforward_size": 64,
+              "max_positions": 96
+            },
+            "seed": 202
+          },
+          "directory": "joint-740e16154cde3ca7b2984e36",
+          "sha256": "afe94ef15cf229f2f4752cc6d4ab46424b8fd58a300afaa7b64d1a6e38d0e2ba",
+          "metrics": {
+            "intent_correct": 315,
+            "exact_entities": 151,
+            "exact_frames": 93,
+            "frame_accuracy": 0.18712273641851107,
+            "entity_micro_f1": 0.4873250094589482,
+            "missed_refusals": 11,
+            "false_refusals": 6
+          },
+          "parameters": 60873
+        },
+        {
+          "identity": {
+            "design": "505750758ba338b453099701b799f72a7dbaac56f63f4e41c24c4220bad73ab3",
+            "architecture": "bigru",
+            "config": {
+              "vocab_size": 1293,
+              "pad_id": 0,
+              "intention_count": 28,
+              "tag_count": 77,
+              "embedding_size": 32,
+              "hidden_size": 32,
+              "layers": 1,
+              "dropout": 0.3,
+              "attention_heads": 4,
+              "feedforward_size": 64,
+              "max_positions": 96
+            },
+            "seed": 303
+          },
+          "directory": "joint-e371dcedf755894911ca4a45",
+          "sha256": "3f8670243f313caa9cf52549dfac217106dafb321e8dfbdee4a4a2a5aaf9b290",
+          "metrics": {
+            "intent_correct": 292,
+            "exact_entities": 121,
+            "exact_frames": 67,
+            "frame_accuracy": 0.13480885311871227,
+            "entity_micro_f1": 0.42075134168157424,
+            "missed_refusals": 26,
+            "false_refusals": 0
+          },
+          "parameters": 60873
+        },
+        {
+          "identity": {
+            "design": "505750758ba338b453099701b799f72a7dbaac56f63f4e41c24c4220bad73ab3",
+            "architecture": "bigru",
+            "config": {
+              "vocab_size": 1293,
+              "pad_id": 0,
+              "intention_count": 28,
+              "tag_count": 77,
+              "embedding_size": 32,
+              "hidden_size": 32,
+              "layers": 1,
+              "dropout": 0.3,
+              "attention_heads": 4,
+              "feedforward_size": 64,
+              "max_positions": 96
+            },
+            "seed": 404
+          },
+          "directory": "joint-f581612ee5131f29269198b2",
+          "sha256": "cdb125a4c593df766f3a9243eb0e203e6551ed93bb94912ed8f4ac76e0012a27",
+          "metrics": {
+            "intent_correct": 263,
+            "exact_entities": 118,
+            "exact_frames": 57,
+            "frame_accuracy": 0.11468812877263582,
+            "entity_micro_f1": 0.42205582028590877,
+            "missed_refusals": 29,
+            "false_refusals": 2
+          },
+          "parameters": 60873
+        },
+        {
+          "identity": {
+            "design": "505750758ba338b453099701b799f72a7dbaac56f63f4e41c24c4220bad73ab3",
+            "architecture": "bigru",
+            "config": {
+              "vocab_size": 1293,
+              "pad_id": 0,
+              "intention_count": 28,
+              "tag_count": 77,
+              "embedding_size": 32,
+              "hidden_size": 32,
+              "layers": 1,
+              "dropout": 0.3,
+              "attention_heads": 4,
+              "feedforward_size": 64,
+              "max_positions": 96
+            },
+            "seed": 505
+          },
+          "directory": "joint-4f8da1f47b2c372d61001ccb",
+          "sha256": "4b96f7587745d1f438ec8db856e9c380879b2df31990c9ef0393f63012dfc56a",
+          "metrics": {
+            "intent_correct": 329,
+            "exact_entities": 126,
+            "exact_frames": 83,
+            "frame_accuracy": 0.16700201207243462,
+            "entity_micro_f1": 0.4844141884629165,
+            "missed_refusals": 30,
+            "false_refusals": 4
+          },
+          "parameters": 60873
+        }
+      ],
+      "summary": {
+        "intent_correct": {
+          "mean": 305.0,
+          "sd": 24.698178070456937
+        },
+        "exact_entities": {
+          "mean": 129.0,
+          "sd": 11.64474130240771
+        },
+        "exact_frames": {
+          "mean": 75.2,
+          "sd": 12.464349160706305
+        },
+        "frame_accuracy": {
+          "mean": 0.15130784708249498,
+          "sd": 0.025079173361582108
+        },
+        "entity_micro_f1": {
+          "mean": 0.44041584351373136,
+          "sd": 0.03913238424614626
+        },
+        "missed_refusals": {
+          "mean": 25.0,
+          "sd": 7.127411872482185
+        },
+        "false_refusals": {
+          "mean": 3.8,
+          "sd": 2.5612496949731396
+        }
+      }
+    },
+    {
+      "architecture": "bilstm",
+      "dropout": 0.1,
+      "runs": [
+        {
+          "identity": {
+            "design": "505750758ba338b453099701b799f72a7dbaac56f63f4e41c24c4220bad73ab3",
+            "architecture": "bilstm",
+            "config": {
+              "vocab_size": 1293,
+              "pad_id": 0,
+              "intention_count": 28,
+              "tag_count": 77,
+              "embedding_size": 32,
+              "hidden_size": 32,
+              "layers": 1,
+              "dropout": 0.1,
+              "attention_heads": 4,
+              "feedforward_size": 64,
+              "max_positions": 96
+            },
+            "seed": 101
+          },
+          "directory": "joint-c7f850a1fc78d7eec7c10d93",
+          "sha256": "3481fc85c8b7edd7001c9467b1d8181bf63dbfaaef9a2522c24c02f3c5c81e16",
+          "metrics": {
+            "intent_correct": 284,
+            "exact_entities": 115,
+            "exact_frames": 58,
+            "frame_accuracy": 0.11670020120724346,
+            "entity_micro_f1": 0.34553775743707094,
+            "missed_refusals": 34,
+            "false_refusals": 11
+          },
+          "parameters": 65097
+        },
+        {
+          "identity": {
+            "design": "505750758ba338b453099701b799f72a7dbaac56f63f4e41c24c4220bad73ab3",
+            "architecture": "bilstm",
+            "config": {
+              "vocab_size": 1293,
+              "pad_id": 0,
+              "intention_count": 28,
+              "tag_count": 77,
+              "embedding_size": 32,
+              "hidden_size": 32,
+              "layers": 1,
+              "dropout": 0.1,
+              "attention_heads": 4,
+              "feedforward_size": 64,
+              "max_positions": 96
+            },
+            "seed": 202
+          },
+          "directory": "joint-b544b7cabe93453ffe314389",
+          "sha256": "537eb0b42023aa019e04bcddb548cbbee3e46b1fff508b316dfd04d581487da7",
+          "metrics": {
+            "intent_correct": 331,
+            "exact_entities": 132,
+            "exact_frames": 84,
+            "frame_accuracy": 0.16901408450704225,
+            "entity_micro_f1": 0.39137254901960783,
+            "missed_refusals": 18,
+            "false_refusals": 6
+          },
+          "parameters": 65097
+        },
+        {
+          "identity": {
+            "design": "505750758ba338b453099701b799f72a7dbaac56f63f4e41c24c4220bad73ab3",
+            "architecture": "bilstm",
+            "config": {
+              "vocab_size": 1293,
+              "pad_id": 0,
+              "intention_count": 28,
+              "tag_count": 77,
+              "embedding_size": 32,
+              "hidden_size": 32,
+              "layers": 1,
+              "dropout": 0.1,
+              "attention_heads": 4,
+              "feedforward_size": 64,
+              "max_positions": 96
+            },
+            "seed": 303
+          },
+          "directory": "joint-6d2a68105649c9bfe4e7a620",
+          "sha256": "9217abe4e59eac89c487fd52711d4e25857b188c7f04dc94d9e1fa6c8316203e",
+          "metrics": {
+            "intent_correct": 310,
+            "exact_entities": 136,
+            "exact_frames": 78,
+            "frame_accuracy": 0.15694164989939638,
+            "entity_micro_f1": 0.36327345309381237,
+            "missed_refusals": 31,
+            "false_refusals": 0
+          },
+          "parameters": 65097
+        },
+        {
+          "identity": {
+            "design": "505750758ba338b453099701b799f72a7dbaac56f63f4e41c24c4220bad73ab3",
+            "architecture": "bilstm",
+            "config": {
+              "vocab_size": 1293,
+              "pad_id": 0,
+              "intention_count": 28,
+              "tag_count": 77,
+              "embedding_size": 32,
+              "hidden_size": 32,
+              "layers": 1,
+              "dropout": 0.1,
+              "attention_heads": 4,
+              "feedforward_size": 64,
+              "max_positions": 96
+            },
+            "seed": 404
+          },
+          "directory": "joint-e582ba84b61d4de5d9573ec3",
+          "sha256": "dace2a0e38e591e69080b9bb794664f23ce8e400f73f909d02f3308c92985dd7",
+          "metrics": {
+            "intent_correct": 286,
+            "exact_entities": 105,
+            "exact_frames": 64,
+            "frame_accuracy": 0.12877263581488935,
+            "entity_micro_f1": 0.4040550325850833,
+            "missed_refusals": 30,
+            "false_refusals": 7
+          },
+          "parameters": 65097
+        },
+        {
+          "identity": {
+            "design": "505750758ba338b453099701b799f72a7dbaac56f63f4e41c24c4220bad73ab3",
+            "architecture": "bilstm",
+            "config": {
+              "vocab_size": 1293,
+              "pad_id": 0,
+              "intention_count": 28,
+              "tag_count": 77,
+              "embedding_size": 32,
+              "hidden_size": 32,
+              "layers": 1,
+              "dropout": 0.1,
+              "attention_heads": 4,
+              "feedforward_size": 64,
+              "max_positions": 96
+            },
+            "seed": 505
+          },
+          "directory": "joint-b225e2e84a0ad20779ab39b0",
+          "sha256": "dbf000110ec76eb7dbdf36fefc019a56649bab3536fc81b51c6cd67603641b41",
+          "metrics": {
+            "intent_correct": 308,
+            "exact_entities": 118,
+            "exact_frames": 81,
+            "frame_accuracy": 0.16297786720321933,
+            "entity_micro_f1": 0.4383282364933741,
+            "missed_refusals": 28,
+            "false_refusals": 6
+          },
+          "parameters": 65097
+        }
+      ],
+      "summary": {
+        "intent_correct": {
+          "mean": 303.8,
+          "sd": 17.348198753761153
+        },
+        "exact_entities": {
+          "mean": 121.2,
+          "sd": 11.373653766490344
+        },
+        "exact_frames": {
+          "mean": 73.0,
+          "sd": 10.158740079360236
+        },
+        "frame_accuracy": {
+          "mean": 0.14688128772635817,
+          "sd": 0.020440120884024617
+        },
+        "entity_micro_f1": {
+          "mean": 0.3885134057257897,
+          "sd": 0.032296116747718415
+        },
+        "missed_refusals": {
+          "mean": 28.2,
+          "sd": 5.455272678794342
+        },
+        "false_refusals": {
+          "mean": 6.0,
+          "sd": 3.521363372331802
+        }
+      }
+    },
+    {
+      "architecture": "bilstm",
+      "dropout": 0.3,
+      "runs": [
+        {
+          "identity": {
+            "design": "505750758ba338b453099701b799f72a7dbaac56f63f4e41c24c4220bad73ab3",
+            "architecture": "bilstm",
+            "config": {
+              "vocab_size": 1293,
+              "pad_id": 0,
+              "intention_count": 28,
+              "tag_count": 77,
+              "embedding_size": 32,
+              "hidden_size": 32,
+              "layers": 1,
+              "dropout": 0.3,
+              "attention_heads": 4,
+              "feedforward_size": 64,
+              "max_positions": 96
+            },
+            "seed": 101
+          },
+          "directory": "joint-d8ffefed8c2df130e712ca41",
+          "sha256": "6f9ec47ae7aef8e8fae77afc78e393ff052ac6401645e056046ddf689936acbe",
+          "metrics": {
+            "intent_correct": 285,
+            "exact_entities": 132,
+            "exact_frames": 64,
+            "frame_accuracy": 0.12877263581488935,
+            "entity_micro_f1": 0.3064584212747995,
+            "missed_refusals": 29,
+            "false_refusals": 7
+          },
+          "parameters": 65097
+        },
+        {
+          "identity": {
+            "design": "505750758ba338b453099701b799f72a7dbaac56f63f4e41c24c4220bad73ab3",
+            "architecture": "bilstm",
+            "config": {
+              "vocab_size": 1293,
+              "pad_id": 0,
+              "intention_count": 28,
+              "tag_count": 77,
+              "embedding_size": 32,
+              "hidden_size": 32,
+              "layers": 1,
+              "dropout": 0.3,
+              "attention_heads": 4,
+              "feedforward_size": 64,
+              "max_positions": 96
+            },
+            "seed": 202
+          },
+          "directory": "joint-9a1b7a3bac1dbec93a6a1868",
+          "sha256": "22867dc0c94e02abb11626e672226ca7cef929091cf51342a029b6cd6c8ef9e1",
+          "metrics": {
+            "intent_correct": 323,
+            "exact_entities": 134,
+            "exact_frames": 85,
+            "frame_accuracy": 0.1710261569416499,
+            "entity_micro_f1": 0.3208279430789133,
+            "missed_refusals": 17,
+            "false_refusals": 5
+          },
+          "parameters": 65097
+        },
+        {
+          "identity": {
+            "design": "505750758ba338b453099701b799f72a7dbaac56f63f4e41c24c4220bad73ab3",
+            "architecture": "bilstm",
+            "config": {
+              "vocab_size": 1293,
+              "pad_id": 0,
+              "intention_count": 28,
+              "tag_count": 77,
+              "embedding_size": 32,
+              "hidden_size": 32,
+              "layers": 1,
+              "dropout": 0.3,
+              "attention_heads": 4,
+              "feedforward_size": 64,
+              "max_positions": 96
+            },
+            "seed": 303
+          },
+          "directory": "joint-ea18fa8a23e2650c84b26f82",
+          "sha256": "bd55391f89fbf69f29c68077563256b73b7db4d11db35584f0723e3fa8dd14d6",
+          "metrics": {
+            "intent_correct": 301,
+            "exact_entities": 112,
+            "exact_frames": 63,
+            "frame_accuracy": 0.1267605633802817,
+            "entity_micro_f1": 0.2934902537697683,
+            "missed_refusals": 29,
+            "false_refusals": 0
+          },
+          "parameters": 65097
+        },
+        {
+          "identity": {
+            "design": "505750758ba338b453099701b799f72a7dbaac56f63f4e41c24c4220bad73ab3",
+            "architecture": "bilstm",
+            "config": {
+              "vocab_size": 1293,
+              "pad_id": 0,
+              "intention_count": 28,
+              "tag_count": 77,
+              "embedding_size": 32,
+              "hidden_size": 32,
+              "layers": 1,
+              "dropout": 0.3,
+              "attention_heads": 4,
+              "feedforward_size": 64,
+              "max_positions": 96
+            },
+            "seed": 404
+          },
+          "directory": "joint-a766848e279e8710618d0794",
+          "sha256": "f0f4af02d5a158b365f7bce0e0f3c1fb25f9c6c1e2003c033f6cf0cb899ffe94",
+          "metrics": {
+            "intent_correct": 286,
+            "exact_entities": 94,
+            "exact_frames": 58,
+            "frame_accuracy": 0.11670020120724346,
+            "entity_micro_f1": 0.3050326546292739,
+            "missed_refusals": 27,
+            "false_refusals": 4
+          },
+          "parameters": 65097
+        },
+        {
+          "identity": {
+            "design": "505750758ba338b453099701b799f72a7dbaac56f63f4e41c24c4220bad73ab3",
+            "architecture": "bilstm",
+            "config": {
+              "vocab_size": 1293,
+              "pad_id": 0,
+              "intention_count": 28,
+              "tag_count": 77,
+              "embedding_size": 32,
+              "hidden_size": 32,
+              "layers": 1,
+              "dropout": 0.3,
+              "attention_heads": 4,
+              "feedforward_size": 64,
+              "max_positions": 96
+            },
+            "seed": 505
+          },
+          "directory": "joint-e6ad836c1405c599e237c253",
+          "sha256": "e72c8cfbf0f2e390559dbe7f77f718805c0cdf091410613955ab27ba193e74b4",
+          "metrics": {
+            "intent_correct": 300,
+            "exact_entities": 115,
+            "exact_frames": 71,
+            "frame_accuracy": 0.14285714285714285,
+            "entity_micro_f1": 0.4185171245765901,
+            "missed_refusals": 31,
+            "false_refusals": 4
+          },
+          "parameters": 65097
+        }
+      ],
+      "summary": {
+        "intent_correct": {
+          "mean": 299.0,
+          "sd": 13.754999091239519
+        },
+        "exact_entities": {
+          "mean": 117.4,
+          "sd": 14.63693957082559
+        },
+        "exact_frames": {
+          "mean": 68.2,
+          "sd": 9.368030742904295
+        },
+        "frame_accuracy": {
+          "mean": 0.13722334004024145,
+          "sd": 0.01884915642435472
+        },
+        "entity_micro_f1": {
+          "mean": 0.328865279465869,
+          "sd": 0.04565852790344907
+        },
+        "missed_refusals": {
+          "mean": 26.6,
+          "sd": 4.963869458396343
+        },
+        "false_refusals": {
+          "mean": 4.0,
+          "sd": 2.280350850198276
+        }
+      }
+    },
+    {
+      "architecture": "transformer",
+      "dropout": 0.1,
+      "runs": [
+        {
+          "identity": {
+            "design": "505750758ba338b453099701b799f72a7dbaac56f63f4e41c24c4220bad73ab3",
+            "architecture": "transformer",
+            "config": {
+              "vocab_size": 1293,
+              "pad_id": 0,
+              "intention_count": 28,
+              "tag_count": 77,
+              "embedding_size": 32,
+              "hidden_size": 32,
+              "layers": 1,
+              "dropout": 0.1,
+              "attention_heads": 4,
+              "feedforward_size": 64,
+              "max_positions": 96
+            },
+            "seed": 101
+          },
+          "directory": "joint-cc4a19752c68117d39d44113",
+          "sha256": "19cb4e8abbd90457bc0fe84c312e56cbd06097962b950fa53a3e0ad03672d451",
+          "metrics": {
+            "intent_correct": 301,
+            "exact_entities": 74,
+            "exact_frames": 44,
+            "frame_accuracy": 0.08853118712273642,
+            "entity_micro_f1": 0.22573643410852715,
+            "missed_refusals": 23,
+            "false_refusals": 15
+          },
+          "parameters": 56457
+        },
+        {
+          "identity": {
+            "design": "505750758ba338b453099701b799f72a7dbaac56f63f4e41c24c4220bad73ab3",
+            "architecture": "transformer",
+            "config": {
+              "vocab_size": 1293,
+              "pad_id": 0,
+              "intention_count": 28,
+              "tag_count": 77,
+              "embedding_size": 32,
+              "hidden_size": 32,
+              "layers": 1,
+              "dropout": 0.1,
+              "attention_heads": 4,
+              "feedforward_size": 64,
+              "max_positions": 96
+            },
+            "seed": 202
+          },
+          "directory": "joint-4021133bf3b0cff28f69d948",
+          "sha256": "50a7644b486a17dcaa27746279f884d66f2f7b83b81e113290abdda3d5444c2e",
+          "metrics": {
+            "intent_correct": 294,
+            "exact_entities": 81,
+            "exact_frames": 46,
+            "frame_accuracy": 0.0925553319919517,
+            "entity_micro_f1": 0.1909792767167818,
+            "missed_refusals": 25,
+            "false_refusals": 15
+          },
+          "parameters": 56457
+        },
+        {
+          "identity": {
+            "design": "505750758ba338b453099701b799f72a7dbaac56f63f4e41c24c4220bad73ab3",
+            "architecture": "transformer",
+            "config": {
+              "vocab_size": 1293,
+              "pad_id": 0,
+              "intention_count": 28,
+              "tag_count": 77,
+              "embedding_size": 32,
+              "hidden_size": 32,
+              "layers": 1,
+              "dropout": 0.1,
+              "attention_heads": 4,
+              "feedforward_size": 64,
+              "max_positions": 96
+            },
+            "seed": 303
+          },
+          "directory": "joint-b36b23bfcfa17f0fb25b7514",
+          "sha256": "7a26c5379e0179be07aa37e9c5e991bd4cd63bbe3a3d25ca8006ddf930ed2408",
+          "metrics": {
+            "intent_correct": 297,
+            "exact_entities": 79,
+            "exact_frames": 46,
+            "frame_accuracy": 0.0925553319919517,
+            "entity_micro_f1": 0.23812754409769335,
+            "missed_refusals": 23,
+            "false_refusals": 8
+          },
+          "parameters": 56457
+        },
+        {
+          "identity": {
+            "design": "505750758ba338b453099701b799f72a7dbaac56f63f4e41c24c4220bad73ab3",
+            "architecture": "transformer",
+            "config": {
+              "vocab_size": 1293,
+              "pad_id": 0,
+              "intention_count": 28,
+              "tag_count": 77,
+              "embedding_size": 32,
+              "hidden_size": 32,
+              "layers": 1,
+              "dropout": 0.1,
+              "attention_heads": 4,
+              "feedforward_size": 64,
+              "max_positions": 96
+            },
+            "seed": 404
+          },
+          "directory": "joint-897acb3fe2f7d300856b677c",
+          "sha256": "a1d998e278009c7160ca70e72347dab073b391b20f80354e96432a8eaf58dc80",
+          "metrics": {
+            "intent_correct": 291,
+            "exact_entities": 38,
+            "exact_frames": 21,
+            "frame_accuracy": 0.04225352112676056,
+            "entity_micro_f1": 0.2712765957446808,
+            "missed_refusals": 40,
+            "false_refusals": 1
+          },
+          "parameters": 56457
+        },
+        {
+          "identity": {
+            "design": "505750758ba338b453099701b799f72a7dbaac56f63f4e41c24c4220bad73ab3",
+            "architecture": "transformer",
+            "config": {
+              "vocab_size": 1293,
+              "pad_id": 0,
+              "intention_count": 28,
+              "tag_count": 77,
+              "embedding_size": 32,
+              "hidden_size": 32,
+              "layers": 1,
+              "dropout": 0.1,
+              "attention_heads": 4,
+              "feedforward_size": 64,
+              "max_positions": 96
+            },
+            "seed": 505
+          },
+          "directory": "joint-8e643d577e113b5cbba3af21",
+          "sha256": "6a4ab32ce2585f4c83f353568029f5fb52277b095ca45fc0dce6ba2c3349ff39",
+          "metrics": {
+            "intent_correct": 321,
+            "exact_entities": 92,
+            "exact_frames": 54,
+            "frame_accuracy": 0.10865191146881288,
+            "entity_micro_f1": 0.3177570093457944,
+            "missed_refusals": 34,
+            "false_refusals": 5
+          },
+          "parameters": 56457
+        }
+      ],
+      "summary": {
+        "intent_correct": {
+          "mean": 300.8,
+          "sd": 10.628264204469138
+        },
+        "exact_entities": {
+          "mean": 72.8,
+          "sd": 18.36736235827017
+        },
+        "exact_frames": {
+          "mean": 42.2,
+          "sd": 11.142710621747295
+        },
+        "frame_accuracy": {
+          "mean": 0.08490945674044266,
+          "sd": 0.022419940888827556
+        },
+        "entity_micro_f1": {
+          "mean": 0.2487753720026955,
+          "sd": 0.04301006600577591
+        },
+        "missed_refusals": {
+          "mean": 29.0,
+          "sd": 6.841052550594828
+        },
+        "false_refusals": {
+          "mean": 8.8,
+          "sd": 5.528109984434101
+        }
+      }
+    },
+    {
+      "architecture": "transformer",
+      "dropout": 0.3,
+      "runs": [
+        {
+          "identity": {
+            "design": "505750758ba338b453099701b799f72a7dbaac56f63f4e41c24c4220bad73ab3",
+            "architecture": "transformer",
+            "config": {
+              "vocab_size": 1293,
+              "pad_id": 0,
+              "intention_count": 28,
+              "tag_count": 77,
+              "embedding_size": 32,
+              "hidden_size": 32,
+              "layers": 1,
+              "dropout": 0.3,
+              "attention_heads": 4,
+              "feedforward_size": 64,
+              "max_positions": 96
+            },
+            "seed": 101
+          },
+          "directory": "joint-930b021298d966c4cfde88fd",
+          "sha256": "b6a7745513afaaa172b919e9bca821b254ff3d36f5bbf1fca9b01a49358d2d3f",
+          "metrics": {
+            "intent_correct": 279,
+            "exact_entities": 69,
+            "exact_frames": 37,
+            "frame_accuracy": 0.0744466800804829,
+            "entity_micro_f1": 0.18739054290718038,
+            "missed_refusals": 22,
+            "false_refusals": 30
+          },
+          "parameters": 56457
+        },
+        {
+          "identity": {
+            "design": "505750758ba338b453099701b799f72a7dbaac56f63f4e41c24c4220bad73ab3",
+            "architecture": "transformer",
+            "config": {
+              "vocab_size": 1293,
+              "pad_id": 0,
+              "intention_count": 28,
+              "tag_count": 77,
+              "embedding_size": 32,
+              "hidden_size": 32,
+              "layers": 1,
+              "dropout": 0.3,
+              "attention_heads": 4,
+              "feedforward_size": 64,
+              "max_positions": 96
+            },
+            "seed": 202
+          },
+          "directory": "joint-eb8bb8ba43dab18792e21f90",
+          "sha256": "287e42df483931100be05443d0738792bc1bc40b277f77d12f5b9ff0e6026259",
+          "metrics": {
+            "intent_correct": 295,
+            "exact_entities": 65,
+            "exact_frames": 49,
+            "frame_accuracy": 0.09859154929577464,
+            "entity_micro_f1": 0.19871205151793928,
+            "missed_refusals": 14,
+            "false_refusals": 34
+          },
+          "parameters": 56457
+        },
+        {
+          "identity": {
+            "design": "505750758ba338b453099701b799f72a7dbaac56f63f4e41c24c4220bad73ab3",
+            "architecture": "transformer",
+            "config": {
+              "vocab_size": 1293,
+              "pad_id": 0,
+              "intention_count": 28,
+              "tag_count": 77,
+              "embedding_size": 32,
+              "hidden_size": 32,
+              "layers": 1,
+              "dropout": 0.3,
+              "attention_heads": 4,
+              "feedforward_size": 64,
+              "max_positions": 96
+            },
+            "seed": 303
+          },
+          "directory": "joint-6895d2d2df37837bd08d3b49",
+          "sha256": "42ad4fbe33a3ece1a48e24a20daa35f1e93219680fb03cc1d8420c25e1cb92ac",
+          "metrics": {
+            "intent_correct": 266,
+            "exact_entities": 65,
+            "exact_frames": 38,
+            "frame_accuracy": 0.07645875251509054,
+            "entity_micro_f1": 0.20266412940057088,
+            "missed_refusals": 22,
+            "false_refusals": 7
+          },
+          "parameters": 56457
+        },
+        {
+          "identity": {
+            "design": "505750758ba338b453099701b799f72a7dbaac56f63f4e41c24c4220bad73ab3",
+            "architecture": "transformer",
+            "config": {
+              "vocab_size": 1293,
+              "pad_id": 0,
+              "intention_count": 28,
+              "tag_count": 77,
+              "embedding_size": 32,
+              "hidden_size": 32,
+              "layers": 1,
+              "dropout": 0.3,
+              "attention_heads": 4,
+              "feedforward_size": 64,
+              "max_positions": 96
+            },
+            "seed": 404
+          },
+          "directory": "joint-0337e49879bae31780847a1b",
+          "sha256": "d580ae15ccea8f9c1a01e5d512e6e29c8671d1bd25ab1a2b49e3ee66c7285ecf",
+          "metrics": {
+            "intent_correct": 260,
+            "exact_entities": 32,
+            "exact_frames": 13,
+            "frame_accuracy": 0.026156941649899398,
+            "entity_micro_f1": 0.21093413689195006,
+            "missed_refusals": 40,
+            "false_refusals": 9
+          },
+          "parameters": 56457
+        },
+        {
+          "identity": {
+            "design": "505750758ba338b453099701b799f72a7dbaac56f63f4e41c24c4220bad73ab3",
+            "architecture": "transformer",
+            "config": {
+              "vocab_size": 1293,
+              "pad_id": 0,
+              "intention_count": 28,
+              "tag_count": 77,
+              "embedding_size": 32,
+              "hidden_size": 32,
+              "layers": 1,
+              "dropout": 0.3,
+              "attention_heads": 4,
+              "feedforward_size": 64,
+              "max_positions": 96
+            },
+            "seed": 505
+          },
+          "directory": "joint-1da0577ddf3a5fe0ba529943",
+          "sha256": "21d7c791507f1a36ddb9fcbf0b780794a192a75a58dd0623c55e35d41c2b29b5",
+          "metrics": {
+            "intent_correct": 292,
+            "exact_entities": 57,
+            "exact_frames": 34,
+            "frame_accuracy": 0.06841046277665996,
+            "entity_micro_f1": 0.24525805028672254,
+            "missed_refusals": 26,
+            "false_refusals": 9
+          },
+          "parameters": 56457
+        }
+      ],
+      "summary": {
+        "intent_correct": {
+          "mean": 278.4,
+          "sd": 13.807244475274565
+        },
+        "exact_entities": {
+          "mean": 57.6,
+          "sd": 13.380582946942186
+        },
+        "exact_frames": {
+          "mean": 34.2,
+          "sd": 11.754148203932091
+        },
+        "frame_accuracy": {
+          "mean": 0.06881287726358148,
+          "sd": 0.023650197593424727
+        },
+        "entity_micro_f1": {
+          "mean": 0.2089917822008726,
+          "sd": 0.019653704661049775
+        },
+        "missed_refusals": {
+          "mean": 24.8,
+          "sd": 8.541662601625049
+        },
+        "false_refusals": {
+          "mean": 17.8,
+          "sd": 11.685888926393234
+        }
+      }
+    }
+  ],
+  "selected": [
+    "bigru",
+    0.1
+  ],
+  "external_validation_evaluated": false,
+  "test_evaluated": false,
+  "holdout_evaluated": false,
+  "activated": false
+}

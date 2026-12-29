@@ -1,3 +1,4 @@
+import { LoadingSkeleton } from "./LoadingSkeleton";
 import { AppointmentColor } from "./Appearance";
 import { CivilDates } from "./CivilDates";
 import { CivilCancellation } from "./CivilCancellation";
@@ -139,7 +140,12 @@ export function CivilCalendarDetail({
       onClose={onClose}
       closeDisabled={!!pending}
     >
-      {busy && <p role="status">{es ? "Cargando…" : "Loading…"}</p>}
+      {busy && (
+        <p role="status">
+          <LoadingSkeleton shape="detail" />
+          {es ? "Cargando…" : "Loading…"}
+        </p>
+      )}
       {error && (
         <p role="alert">
           {es

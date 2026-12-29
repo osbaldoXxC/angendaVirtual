@@ -28,7 +28,7 @@ const editSchema = z.strictObject({
   ...common,
   title: text,
   reason: text,
-  place: text,
+  place: z.string().trim().max(4096).default(""),
   address: text.optional(),
   modality: z.enum(["IN_PERSON", "VIRTUAL", "PHONE", "CUSTOM"]),
   customModalityId: z
@@ -102,7 +102,6 @@ async function mutate(
   if (
     edit &&
     ((edit.modality === "CUSTOM") !== !!edit.customModalityId ||
-      (edit.modality === "IN_PERSON" && !edit.address) ||
       !instantMatchesZone(edit.startsAt, edit.timeZone) ||
       (edit.endsAt !== undefined &&
         (!instantMatchesZone(edit.endsAt, edit.timeZone) ||

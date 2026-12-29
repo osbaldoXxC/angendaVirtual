@@ -1,3 +1,4 @@
+import { calendarKey } from "./agenda-cache.js";
 import type { PrismaClient } from "@prisma/client";
 import {
   Router,
@@ -220,7 +221,13 @@ export function createSessionRouter({
           );
           const current = await authenticateAccessToken(tx, token, clock);
           if (!current || current.sessionId !== actor.sessionId) return null;
-          return { sessions, currentSessionId: actor.sessionId };
+          return {
+            sessions,
+            currentSessionId: actor.sessionId,
+            ...(channel.kind === "web" && request.get("X-Agenda-Cache") === "1"
+              ? { calendarKey: calendarKey(actor) }
+              : {}),
+          };
         });
         if (!result) {
           response.status(401).end();

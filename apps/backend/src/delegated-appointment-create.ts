@@ -36,7 +36,6 @@ export async function createDelegatedAppointment(
     (input.modality === "CUSTOM") !== !!input.customModalityId ||
     (!!input.meetingLink && input.modality !== "VIRTUAL") ||
     (!!input.phoneNumber && input.modality !== "PHONE") ||
-    (input.modality === "IN_PERSON" && !input.address) ||
     !instantMatchesZone(input.startsAt, input.timeZone) ||
     (input.endsAt !== undefined &&
       (!instantMatchesZone(input.endsAt, input.timeZone) ||

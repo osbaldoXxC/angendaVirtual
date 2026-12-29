@@ -56,7 +56,7 @@ test("chat sends text, edits and only applies the reviewed proposal after explic
           body: '<!doctype html><html lang="es"><body><div id="root"></div></body></html>',
         });
       if (
-        endpoint === "/ari.webp" ||
+        endpoint === "/ari-compact.webp" ||
         endpoint === "/agenda-virtual.webp" ||
         endpoint === "/agenda-mark.webp"
       )
@@ -179,7 +179,7 @@ test("chat sends text, edits and only applies the reviewed proposal after explic
               },
             });
           }
-          if (body.text === "Agenda taller" && body.revision === 20) {
+          if (body.text === "Agenda taller" && body.revision === 21) {
             automaticallyPrepared++;
             return route.fulfill({
               json: {
@@ -264,6 +264,8 @@ test("chat sends text, edits and only applies the reviewed proposal after explic
       }
       if (endpoint.endsWith("/click")) {
         actions.push(request.postDataJSON());
+        if (request.postDataJSON().action === "discard")
+          return route.fulfill({ json: { status: "discarded" } });
         return route.fulfill({ json: { status: "created" } });
       }
       return route.fulfill({
@@ -358,6 +360,19 @@ test("chat sends text, edits and only applies the reviewed proposal after explic
         width,
       );
     }
+    await field.fill("quise decir a las 14:30");
+    await field.press("Enter");
+    await page
+      .getByText(
+        "Actualicé el borrador. Revisa la fecha y la hora antes de confirmar.",
+        { exact: true },
+      )
+      .waitFor();
+    assert.deepEqual(actions, [{ action: "discard", proposalId: id }]);
+    assert.match(requests.at(-1), /«Taller» el 2028-05-20 a las 14:30/);
+    assert.deepEqual(controls.at(-1), [
+      { timeZone: "America/Mexico_City", visibility: "PRIVATE" },
+    ]);
     const before = loads;
     await Promise.all([
       page.waitForResponse(
@@ -371,7 +386,10 @@ test("chat sends text, edits and only applies the reviewed proposal after explic
       confirm.click(),
     ]);
     await page.getByText("Operación aplicada.", { exact: true }).waitFor();
-    assert.deepEqual(actions, [{ action: "confirm", proposalId: id }]);
+    assert.deepEqual(actions, [
+      { action: "discard", proposalId: id },
+      { action: "confirm", proposalId: id },
+    ]);
     assert.equal(await confirm.count(), 0);
     assert.ok(loads > before);
     await page.getByRole("button", { name: "Cerrar", exact: true }).click();
@@ -410,14 +428,11 @@ test("chat sends text, edits and only applies the reviewed proposal after explic
     await navigate("Avisos");
     assert.equal(new URL(page.url()).search, "?seccion=avisos");
     const tabs = page.locator(".av-alerts .av-subnav");
-    await tabs.getByText("Mis recordatorios").click();
+    await tabs.getByText("Recordatorios", { exact: true }).click();
     assert.equal(await page.locator(".av-inbox").count(), 0);
-    await tabs.getByText("Asignados").click();
-    await page
-      .locator(".av-alerts")
-      .getByLabel("Identificador del propietario", { exact: true })
-      .waitFor();
-    await tabs.getByText("Buzón").click();
+    await page.locator(".av-reminder-feed").waitFor();
+    assert.equal(await page.locator(".av-alerts input").count(), 0);
+    await tabs.getByText("Notificaciones", { exact: true }).click();
     await page.getByText("Sin leer", { exact: true }).waitFor();
     await page.goBack();
     await field.waitFor();
@@ -429,27 +444,23 @@ test("chat sends text, edits and only applies the reviewed proposal after explic
     await page.locator('[data-ready="true"][data-page="alerts"]').waitFor();
     await navigate("Equipo");
     const team = page.locator(".av-requests");
-    await team.getByRole("button", { name: "Solicitar cambio" }).click();
+    for (const name of ["Recibidas", "Enviadas", "Historial"])
+      await team.getByRole("button", { name, exact: true }).click();
     assert.equal(
-      await team.getByRole("combobox", { name: "Acción" }).count(),
+      await team
+        .getByRole("button", {
+          name: /Solicitar cambio|Rechazar solicitud|Retirar solicitud|Citas de equipo/,
+        })
+        .count(),
       0,
     );
-    await team
-      .getByRole("button", { name: "Colaboración", exact: true })
-      .click();
+    await team.getByRole("button", { name: "Colaboradores" }).click();
     await team.getByRole("button", { name: "Invitaciones" }).click();
     await team.getByLabel("Correo de la persona").waitFor();
     await team.getByRole("button", { name: "Aceptar invitación" }).click();
     await team.getByLabel("Código de invitación").waitFor();
-    await team.getByRole("button", { name: "Vínculos", exact: true }).click();
-    await team.getByRole("button", { name: "Revocar vínculo" }).click();
-    await team
-      .getByLabel("Identificador del asistente", { exact: true })
-      .waitFor();
-    assert.equal(await team.getByLabel("Código de invitación").count(), 0);
-    await team.getByRole("button", { name: "Citas de equipo" }).click();
-    await team.getByText("Responsables de una cita", { exact: true }).click();
-    await team.locator("#ack-title").waitFor();
+    await team.getByRole("button", { name: "Personas", exact: true }).click();
+    assert.equal(await team.locator("input").count(), 0);
     await navigate("Ari");
     await page.reload();
     await mount();
@@ -581,7 +592,10 @@ test("chat sends text, edits and only applies the reviewed proposal after explic
       corrected[0].text,
       "Crea una cita titulada «Acta de nacimiento» mañana a las 11:15, motivo: acta de nacimiento, lugar: Registro público, modalidad: presencial, dirección: Calle Azul 10",
     );
-    assert.deepEqual(actions, [{ action: "confirm", proposalId: id }]);
+    assert.deepEqual(actions, [
+      { action: "discard", proposalId: id },
+      { action: "confirm", proposalId: id },
+    ]);
     await button("Opciones del mensaje").click();
     await button("Desactivar voz").click();
     await button("Opciones del mensaje").click();
@@ -599,7 +613,9 @@ test("chat sends text, edits and only applies the reviewed proposal after explic
         configurable: true,
         value: {
           getVoices: () => [{ lang: "es-MX", localService: true }],
-          cancel() {},
+          cancel() {
+            window.cancelledSpeech = (window.cancelledSpeech ?? 0) + 1;
+          },
           speak(u) {
             window.notices.push(u.text);
             if (window.ariSyntheticTurnEndedAt !== undefined) {
@@ -609,7 +625,10 @@ test("chat sends text, edits and only applies the reviewed proposal after explic
               delete window.ariSyntheticTurnEndedAt;
             }
             u.onstart?.();
-            queueMicrotask(() => u.onend?.());
+            if (window.holdNextSpeech) {
+              window.holdNextSpeech = false;
+              window.lateEnd = u.onend;
+            } else queueMicrotask(() => u.onend?.());
           },
         },
       });
@@ -673,12 +692,19 @@ test("chat sends text, edits and only applies the reviewed proposal after explic
     await mic.click();
     await startCall.click();
     await page.waitForFunction(() => window.hasSamples);
-    await composer.getByRole("button", { name: "Terminar grabación" }).click();
+    assert.equal(await page.locator(".assistant-composer").count(), 0);
+    await page.waitForFunction(() =>
+      document.querySelector("[data-turn=USER_SPEAKING]"),
+    );
+    await page.evaluate(() => {
+      window.syntheticTrack.enabled = false;
+    });
     const finishReply = async () => {
       const stop = button("Terminar respuesta");
       await stop.waitFor({ timeout: 6000 });
       await page.evaluate(() => {
         window.hasSamples = false;
+        window.syntheticTrack.enabled = true;
       });
       await page.waitForFunction(() => window.hasSamples);
       await page.evaluate(() => {
@@ -764,19 +790,82 @@ test("chat sends text, edits and only applies the reviewed proposal after explic
       },
       {
         status: "review_required",
-        text: "Agenda taller",
+        text: "Consulta anterior",
         revision: 20,
         confidence: 0.96,
       },
+      {
+        status: "review_required",
+        text: "Agenda taller",
+        revision: 21,
+        confidence: 0.96,
+      },
     );
+    await page.evaluate(() => {
+      window.holdNextSpeech = true;
+      // An adapter may deliver a late reply even after its AbortSignal fires.
+      const original = window.fetch;
+      window.fetch = (url, init) => {
+        if (
+          String(url).endsWith("/prepare") &&
+          JSON.parse(init.body).text === "Consulta anterior"
+        ) {
+          window.fetch = original;
+          window.oldSignal = init.signal;
+          return new Promise((resolve) => {
+            window.releaseReply = () =>
+              resolve(
+                Response.json({
+                  status: "unsupported",
+                  questions: ["Respuesta obsoleta"],
+                }),
+              );
+          });
+        }
+        return original(url, init);
+      };
+    });
     await button("Reactivar micrófono").click();
     await page
       .getByText("Solo puedo ayudarte con tu agenda.", { exact: true })
       .first()
       .waitFor();
+    // The assistant is still speaking. Send the second utterance on the same track.
+    await page.waitForFunction(() => !!window.lateEnd);
+    const cancellations = await page.evaluate(() => {
+      const track = window.syntheticTrack;
+      window.interruptTrack = track;
+      track.enabled = true;
+      setTimeout(() => {
+        track.enabled = false;
+      }, 900);
+      return window.cancelledSpeech ?? 0;
+    });
+    await page.waitForFunction(
+      (n) => window.cancelledSpeech > n,
+      cancellations,
+    );
+    await page.evaluate(() => window.lateEnd());
+    await page.waitForFunction(() => !!window.releaseReply);
+    await page.evaluate(() => {
+      const track = window.syntheticTrack;
+      track.enabled = true;
+      setTimeout(() => {
+        track.enabled = false;
+      }, 900);
+    });
+    await page.waitForFunction(() => window.oldSignal.aborted);
+    await page.evaluate(() => window.releaseReply());
     await page
       .getByText("¿En qué lugar?", { exact: true })
       .waitFor({ timeout: 7000 });
+    assert.equal(
+      await page.evaluate(
+        () => window.interruptTrack === window.syntheticTrack,
+      ),
+      true,
+    );
+    assert.equal(await page.getByText("Respuesta obsoleta").count(), 0);
     assert.equal(automaticallyPrepared, 1);
     await button("Finalizar llamada").click();
     assert.equal(confirmationCount, 4);
@@ -810,4 +899,128 @@ test("chat sends text, edits and only applies the reviewed proposal after explic
   } finally {
     await browser.close();
   }
+});
+
+test("T01–T05, T11, T14, T16, T17: ten automatic turns on one stream with matching speech", async () => {
+  const drive = require("./fixtures/ari-call.cjs");
+  let configured = 0,
+    heard = 0;
+  const handled = new Set();
+  await drive({
+    count: 10,
+    configure: ({ handsFree }) => {
+      assert.equal(handsFree, true);
+      configured++;
+      return { status: "configured", revision: 1 };
+    },
+    transcribe: (wav, revision) => {
+      assert.equal(revision, 1);
+      assert.equal(wav.toString("ascii", 0, 4), "RIFF");
+      heard++;
+      return {
+        status: "review_required",
+        text: heard === 1 ? "Hola" : "Agenda taller",
+        revision: heard * 2,
+      };
+    },
+    prepare: ({ revision, text }) => {
+      assert.equal(text, heard === 1 ? "Hola" : "Agenda taller");
+      assert.equal(handled.has(revision), false);
+      handled.add(revision);
+      return {
+        status: "clarification_required",
+        questions: [
+          heard === 1 ? "¿Qué deseas hacer con tu agenda?" : "¿En qué lugar?",
+        ],
+        transcriptRevision: revision + 1,
+      };
+    },
+  });
+  assert.equal(configured, 1);
+  assert.equal(heard, 10);
+  assert.equal(handled.size, 10);
+});
+
+test("T10: repeated failed, empty and uncertain captures stay silent and recover automatically", async () => {
+  const drive = require("./fixtures/ari-call.cjs");
+  const failure = "Falló el reconocimiento de voz. Sigo escuchando.";
+  const repeat = "Sigo escuchando. ¿Puedes repetir la frase?";
+  const uncertain = {
+    status: "review_required",
+    revision: 3,
+    text: "una cita",
+    confidence: 0.32,
+  };
+  const results = [
+    { status: "unavailable" },
+    { status: "invalid" },
+    { status: "invalid" },
+    { status: "stale" },
+    { status: "review_required", revision: 2, text: " " },
+    uncertain,
+    uncertain,
+    { status: "review_required", revision: 4, text: "Hola", confidence: 0.79 },
+  ];
+  let captures = 0;
+  await drive({
+    count: 1,
+    recover: [failure, "", "", "", "", repeat, repeat],
+    configure: () => ({ status: "configured", revision: 1 }),
+    transcribe: () => results[captures++],
+    prepare: () => ({
+      status: "clarification_required",
+      questions: ["¿Qué deseas hacer con tu agenda?"],
+      transcriptRevision: 5,
+    }),
+  });
+  assert.equal(captures, results.length);
+});
+
+test("T10: when streaming fails, only the next utterance uses WAV without replay", async () => {
+  const drive = require("./fixtures/ari-call.cjs");
+  let starts = 0;
+  let wav = 0;
+  const messages = [];
+  const query = "consulta mis citas de mañana";
+  const done = Promise.withResolvers();
+  await drive({
+    count: 2,
+    recover: ["Falló el reconocimiento de voz. Sigo escuchando."],
+    configure: () => ({ status: "configured", revision: 1 }),
+    streamEveryTurn: true,
+    stream: (body) => {
+      if ("revision" in body) {
+        starts++;
+        if (starts > 1) return done.promise;
+      }
+      if (starts < 2) return { status: "unavailable" };
+      if (body.action === "finish")
+        done.resolve({
+          status: "review_required",
+          text: query,
+          confidence: 0.37,
+          revision: 4,
+        });
+      return { status: "ready", text: "consulta mi citas de mañana" };
+    },
+    transcribe: () => {
+      wav++;
+      return { status: "review_required", revision: 2, text: "Hola" };
+    },
+    prepare: ({ text, revision }) => {
+      messages.push(text);
+      return {
+        status: "clarification_required",
+        questions: [
+          revision === 2
+            ? "¿Qué deseas hacer con tu agenda?"
+            : "¿Puedes aclarar el intervalo?",
+        ],
+        transcriptRevision: revision + 1,
+      };
+    },
+  });
+  assert.deepEqual(messages, ["Hola", query]);
+  assert.equal(starts, 2);
+  assert.equal(wav, 1);
 });

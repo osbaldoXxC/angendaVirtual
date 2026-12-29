@@ -1,0 +1,27 @@
+{
+  "version": "literal-clock-date-es-v1",
+  "changed_rows": 240,
+  "by_label": {
+    "TIME": 177,
+    "END_TIME": 15,
+    "DATE": 48
+  },
+  "sources": {
+    "curated-es-v2/agreement": 192,
+    "synthetic-rare-v2": 12,
+    "synthetic-family-repair-es-v1": 36
+  },
+  "parent_sha256": "6e15eaf4eff1a33d998b542044570f92b85c8820ff42e26c1e524205720d3df5",
+  "dataset": {
+    "file": "development-f95ceb2ceb0072ae.jsonl",
+    "sha256": "f95ceb2ceb0072ae19bcffc11c48e80f25f7c1fe7538e38b2b968b18425623ad",
+    "rows": 3068
+  },
+  "train": 2929,
+  "calibration_sha256": "771756418433992eafbf8b20e0a7d3c2f815cf5adda14d0db8df5bb172486c86",
+  "human_review": false,
+  "fitted": false,
+  "test_evaluated": false,
+  "holdout_evaluated": false,
+  "activated": false
+}

@@ -219,8 +219,7 @@ export async function operateCivilSeries(
       t.startDate !== rule.data.startDate ||
       (t.modality === "CUSTOM") !== !!t.customModalityId ||
       (!!t.meetingLink && t.modality !== "VIRTUAL") ||
-      (!!t.phoneNumber && t.modality !== "PHONE") ||
-      (t.modality === "IN_PERSON" && !t.address)
+      (!!t.phoneNumber && t.modality !== "PHONE")
     )
       return { status: "invalid" as const };
     let customName: string | null = null;

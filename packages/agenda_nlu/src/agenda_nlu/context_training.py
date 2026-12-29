@@ -1,4 +1,8 @@
 """Train an intent-conditioned CRF with the existing literal BIO tag set."""
+import hashlib
+import json
+import platform
+from importlib.metadata import version
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
@@ -17,7 +21,7 @@ from .weak_training import Record, load_records
 DOCS = Path(__file__).resolve().parents[4]/"docs/ml"
 
 
-def train(training, *, predictions=None, profile=PROFILE):
+def train(training, *, predictions=None, profile=PROFILE, recipe=None):
     if not isinstance(training,list) or not training:
         raise ValueError("Expected training records")
     from .scope_policy import require_training_scope
@@ -30,9 +34,10 @@ def train(training, *, predictions=None, profile=PROFILE):
         for prefix in ("B-","I-"):
             tags[prefix+role] = len(tags)
     labels = list(tags)
-    trainer = pycrfsuite.Trainer(verbose=False)
+    trainer = pycrfsuite.Trainer(algorithm="lbfgs", verbose=False)
     trainer.set_params({"c1":CONFIG.c1,"c2":CONFIG.c2,"max_iterations":CONFIG.max_iterations,
                         "feature.possible_transitions":CONFIG.all_possible_transitions})
+    stream = hashlib.sha256()
     seen = set()
     count = 0
     for row in training:
@@ -49,7 +54,14 @@ def train(training, *, predictions=None, profile=PROFILE):
         intent = row.intent if predictions is None else predictions.get(row.id)
         if intent not in catalog["intents"]:
             raise ValueError("Missing or unknown out-of-fold intent")
-        trainer.append(profile_features(row.text,tokens,intent,profile),[labels[i] for i in bio])
+        features = profile_features(row.text, tokens, intent, profile)
+        sequence = [labels[i] for i in bio]
+        if recipe is not None:
+            # Feature insertion order affects the native trainer's attribute IDs.
+            record = json.dumps([row.id, features, sequence], ensure_ascii=False,
+                                separators=(",", ":"), allow_nan=False).encode("utf-8")
+            stream.update(record + b"\n")
+        trainer.append(features, sequence)
         count += 1
     if predictions is not None and set(predictions)!=seen:
         raise ValueError("Unexpected predictions outside training")
@@ -58,7 +70,18 @@ def train(training, *, predictions=None, profile=PROFILE):
     with TemporaryDirectory() as temp:
         path = Path(temp)/"context.crfsuite"
         trainer.train(str(path))
-        return path.read_bytes(), tags
+        raw = path.read_bytes()
+        if recipe is not None:
+            recipe.update(
+                version=1, algorithm="lbfgs", parameters=trainer.get_params(),
+                feature_profile=profile, appended_sequences=count,
+                ordered_features_labels_sha256=stream.hexdigest(),
+                python=platform.python_version(), platform=platform.system(), machine=platform.machine(),
+                python_crfsuite=version("python-crfsuite"),
+                native_extension_sha256=digest(Path(pycrfsuite._pycrfsuite.__file__).read_bytes()),
+                crf_sha256=digest(raw),
+            )
+        return raw, tags
 
 
 def development(root, model):
@@ -80,7 +103,6 @@ def build(root, model, rows, *, predictions=None, profile=PROFILE):
     sha = model["input_sha256"]
     suffix = ""
     if predictions is not None:
-        import json
         suffix = "-oof-"+digest(json.dumps(predictions,sort_keys=True).encode())[:16]
     directory = root/("context-"+sha[:16]+"-"+profile+suffix)
     if directory.is_symlink() or directory.resolve().parent!=root.resolve():
@@ -88,12 +110,14 @@ def build(root, model, rows, *, predictions=None, profile=PROFILE):
     training = [r for r in rows if r.split=="train"]
     check(len(training),model["train_count"])
     if not directory.exists():
-        raw, tags = train(training,predictions=predictions,profile=profile)
+        recipe = {}
+        raw, tags = train(training,predictions=predictions,profile=profile,recipe=recipe)
         with TemporaryDirectory(dir=root) as temp:
             stage = Path(temp)/"model"
             stage.mkdir()
             (stage/"entities.crfsuite").write_bytes(raw)
             save(stage/"metadata.json",dict(tags=tags))
+            save(stage/"recipe.json", dict(recipe, input_sha256=sha))
             save(stage/"hybrid.json",dict(input_sha256=sha,crf_sha256=digest(raw),
                                           profile=profile,train=len(training)))
             stage.rename(directory)

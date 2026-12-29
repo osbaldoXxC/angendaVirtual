@@ -1,4 +1,6 @@
-/** Private web transport: credentials stay in HttpOnly cookies; never cache bodies. */
+import { calendarRead } from "./agenda-cache";
+import { trackRead } from "./preload-data";
+/** HTTP caching is always disabled. Only approved calendar pages use encrypted storage. */
 let refreshInFlight: Promise<boolean> | null = null;
 
 function send(path: string, options: RequestInit = {}): Promise<Response> {
@@ -37,9 +39,38 @@ export function post(path: string, body: object): Promise<Response> {
   });
 }
 
+/** A small preference write may finish while the document reloads. */
+export function postColorChange(change: object): Promise<Response> {
+  return send("/api/v1/appointment-colors/update", {
+    method: "POST",
+    body: JSON.stringify(change),
+    keepalive: true,
+  });
+}
+
 /** Only safe reads are retried, and refresh itself is never retried. */
 async function readWithSession(path: string, body?: object): Promise<Response> {
-  const read = () => (body ? post(path, body) : send(path));
+  const read = () => {
+    if (path === "/api/v1/auth/sessions")
+      return send(path, { headers: { "X-Agenda-Cache": "1" } });
+    if (
+      path === "/api/v1/appointments/list" ||
+      path.startsWith("/api/v1/appointments/civil/range/") ||
+      (path === "/api/v1/appointment-search/" &&
+        body &&
+        "rangeStart" in body &&
+        "type" in body &&
+        body.type === "TIMED")
+    ) {
+      return calendarRead(path, body, (headers) =>
+        send(path, {
+          headers,
+          ...(body ? { method: "POST", body: JSON.stringify(body) } : {}),
+        }),
+      );
+    }
+    return body ? post(path, body) : send(path);
+  };
   let response = await read();
   if (response.status !== 401) return response;
   if (!refreshInFlight) {
@@ -55,7 +86,7 @@ async function readWithSession(path: string, body?: object): Promise<Response> {
 }
 
 export function getWithSession(path: string): Promise<Response> {
-  return readWithSession(path);
+  return trackRead(readWithSession(path));
 }
 /** Only explicitly read-only POST routes may be retried after refresh. */
 export function postReadWithSession(
@@ -71,7 +102,7 @@ export function postReadWithSession(
     /^\/api\/v1\/civil-series-drafts\/[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}\/window$/i;
   if (!fixed.includes(path) && !window.test(path))
     throw new TypeError("Invalid read");
-  return readWithSession(path, body);
+  return trackRead(readWithSession(path, body));
 }
 /** Conditional private reads are never replayed after a 401. */
 export function getConditionalAppointment(
@@ -82,8 +113,10 @@ export function getConditionalAppointment(
 }
 /** This POST is read-only; ordinary mutations are never retried. */
 export function listAppointments(cursor?: string): Promise<Response> {
-  return readWithSession("/api/v1/appointments/list", {
-    limit: 25,
-    ...(cursor ? { cursor } : {}),
-  });
+  return trackRead(
+    readWithSession("/api/v1/appointments/list", {
+      limit: 25,
+      ...(cursor ? { cursor } : {}),
+    }),
+  );
 }

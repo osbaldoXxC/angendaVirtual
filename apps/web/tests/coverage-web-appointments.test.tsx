@@ -271,13 +271,15 @@ async function replay(
               : { calendarId, visibility: "SHARED", categoryIds: [category] }),
             title: row.title,
             reason: row.reason,
-            place: row.place,
+            place: omit === "place" ? "" : row.place,
             modality: mode,
             priority: "URGENT",
             type: allDay ? "ALL_DAY" : "DATE_ONLY",
             startDate,
             ...(allDay ? { endDate, busy: true } : {}),
-            ...(mode === "IN_PERSON" ? { address: "Calle 1" } : {}),
+            ...(mode === "IN_PERSON" && omit !== "address"
+              ? { address: "Calle 1" }
+              : {}),
             ...(mode === "CUSTOM" ? { customModalityId: custom } : {}),
             meetingLink: mode === "VIRTUAL" && !omit ? link : null,
             phoneNumber: mode === "PHONE" && !omit ? "1234" : null,
@@ -360,15 +362,17 @@ for (const es of [true, false]) {
     it(lang + mode + " no contact", () =>
       replay("Saved", { es, mode, omit: "contact" }),
     );
+  for (const omit of ["place", "address"])
+    it(lang + "optional " + omit, () =>
+      replay("Saved", { es, mode: "IN_PERSON", omit }),
+    );
   for (const omit of [
     "calendar",
     "title",
     "reason",
-    "place",
     "start",
     "end",
     "order",
-    "address",
     "custom",
   ])
     it(lang + "invalid " + omit, () =>

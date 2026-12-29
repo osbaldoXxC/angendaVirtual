@@ -99,15 +99,6 @@ export async function revokeAssistantLink(
         )
         .map((a) => a.id),
     );
-    // The treatment of a completed assignment on a still-active appointment
-    // remains unresolved; preserve the existing fail-closed rule for that case.
-    if (
-      assignments.some(
-        (a) => activeIds.has(a.appointment_id) && a.completed_at !== null,
-      )
-    )
-      return { status: "unavailable" };
-
     // Cancel pending work for this owner/recipient, including reminders on
     // appointments without an assignment. Never affect another owner or a
     // completed dispatch; future dispatchers must lock/revalidate this link.
@@ -134,6 +125,8 @@ export async function revokeAssistantLink(
         INSERT INTO appointment_assignment_audit (id, assignment_id, actor_id, operation, occurred_at)
         VALUES (${randomUUID()}::uuid, ${assignment.id}::uuid, ${actor.userId}::uuid, 'REMOVE_ON_LINK_REVOCATION', ${now})
       `;
+      // Preserve completed work as history, without creating a new task.
+      if (assignment.completed_at !== null) continue;
       if (
         !assignments.some(
           (a) =>

@@ -14,7 +14,7 @@ const get = vi.mocked(getWithSession);
 const [id, ownerId, cursor, other, assignmentId] = [1, 2, 3, 4, 5].map(
   (n) => "00000000-0000-4000-8000-00000000000" + n,
 );
-const owner = { id, ownerId, role: "ASSISTANT" };
+const owner = { alias: "Luna", id, ownerId, role: "ASSISTANT" };
 const date = "2026-01-02T12:00:00Z";
 const item = {
   id,
@@ -57,9 +57,9 @@ for (const locale of ["es-MX", "en-US"] as const)
       test([locale, scenario, variant].join(" "), async () => {
         const deny = vi.fn(),
           t = sharedAgendaMessages[locale];
-        const ui = await mount(() =>
-          SharedAgenda({ locale, onUnauthorized: deny }),
-        );
+        const start = () =>
+          mount(() => SharedAgenda({ locale, onUnauthorized: deny }));
+        let ui: Awaited<ReturnType<typeof start>>;
         const respond = (data: unknown) =>
           get.mockResolvedValueOnce(Response.json(data));
         function fail(data: unknown) {
@@ -106,12 +106,12 @@ for (const locale of ["es-MX", "en-US"] as const)
                   variant === "cursor" ? "bad" : null,
                 ),
               );
-              await ui.press(t.owners);
+              ui = await start();
               denied();
               break;
             case "none":
               respond(page([{ ...owner, role: "OWNER" }]));
-              await ui.press(t.owners);
+              ui = await start();
               expect(ui.contents()).toContain(t.noOwners);
               break;
             case "listOwners":
@@ -124,17 +124,20 @@ for (const locale of ["es-MX", "en-US"] as const)
                   cursor,
                 ),
               );
-              await ui.press(t.owners);
-              expect(ui.contents()).toContain(ownerId);
+              ui = await start();
+              expect(ui.contents()).not.toContain(ownerId);
+              expect(ui.contents()).toContain("Luna");
               expect(ui.contents()).not.toContain(other);
               break;
             case "moreOwners":
-              respond(page([{ ...owner, id: other, ownerId: other }]));
+              respond(
+                page([{ ...owner, id: other, alias: "Sol", ownerId: other }]),
+              );
               await ui.press(t.more);
               expect(get).toHaveBeenLastCalledWith(
                 "/api/v1/assistant-links/page/" + cursor,
               );
-              expect(ui.contents()).toContain(other);
+              expect(ui.contents()).toContain("Sol");
               break;
             case "listError":
               fail(
@@ -264,8 +267,8 @@ for (const locale of ["es-MX", "en-US"] as const)
               const panel = ui.child(SharedAcknowledge)!;
               await act(async () => panel.onPendingChange(true));
               const count = get.mock.calls.length;
-              await ui.press(t.owners);
-              await ui.press(t.shared);
+              expect(ui.field(t.owner).disabled).toBe(true);
+              expect(ui.button(t.shared)).toBeUndefined();
               expect(get).toHaveBeenCalledTimes(count);
               await act(async () => {
                 panel.onPendingChange(false);

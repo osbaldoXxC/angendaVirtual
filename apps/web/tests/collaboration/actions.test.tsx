@@ -67,11 +67,9 @@ it("retries an unconfirmed acknowledgment with the same revision and drops revok
       return route.fulfill({ status: 404 });
     });
     await page.goto(origin);
+    await page.getByRole("button", { name: "Confirm receipt" }).press("Enter");
     await page
-      .getByRole("button", { name: "Acknowledge assignment" })
-      .press("Enter");
-    await page
-      .getByRole("button", { name: "Confirm acknowledgment" })
+      .getByRole("button", { name: "Confirm reception" })
       .press("Enter");
     await page
       .getByText("Acknowledgment unconfirmed or unavailable. Retry.")

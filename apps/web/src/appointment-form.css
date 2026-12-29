@@ -55,7 +55,7 @@
 }
 .appointment-form .appointment-form__section label,
 .appointment-form .av-civil-editor label {
-  font-size: 13px;
+  font-size: 1rem;
   gap: 5px;
   min-width: 0;
   font-weight: 600;
@@ -63,7 +63,7 @@
 .appointment-form__section :is(input:not([type="checkbox"]), select),
 .appointment-form .av-civil-editor :is(input:not([type="checkbox"]), select) {
   font: inherit;
-  font-size: 15px;
+  font-size: 1rem;
   font-weight: 400;
   min-width: 0;
   padding: 7px 9px;
@@ -106,7 +106,7 @@
   margin: 0;
   min-height: 40px;
   color: var(--ink);
-  font-size: 14px;
+  font-size: 1rem;
   text-align: center;
   padding: 6px;
 }
@@ -127,7 +127,7 @@
   color: var(--accent);
   padding: 8px 0;
   cursor: pointer;
-  font-size: 14px;
+  font-size: 1rem;
   font-weight: 600;
 }
 .editor .av-exact {
@@ -142,7 +142,7 @@
   color: var(--accent);
   cursor: pointer;
   font-weight: 600;
-  font-size: 14px;
+  font-size: 1rem;
   padding: 10px 0;
 }
 .appointment-categories > fieldset {
@@ -210,11 +210,11 @@
     .appointment-form__section
     :is(input:not([type="checkbox"]), select),
   .appointment-form .av-civil-editor :is(input:not([type="checkbox"]), select) {
-    font-size: 16px;
+    font-size: 1.0625rem;
     min-height: 44px;
   }
   .appointment-form .av-kinds button {
-    font-size: 13px;
+    font-size: 1rem;
     min-height: 44px;
     padding: 2px;
   }
@@ -244,7 +244,7 @@
     grid-template-columns: minmax(0, 1fr);
   }
   .appointment-form .av-kinds button {
-    font-size: 12px;
+    font-size: 0.875rem;
   }
 }
 

@@ -1,9 +1,13 @@
+import { LoadingSkeleton } from "./LoadingSkeleton";
+import { AppointmentIcon } from "./AppointmentIcon";
 import { useEffect, useRef, useState } from "react";
 import { getWithSession, post } from "./http";
 import { acknowledgmentMessages } from "./acknowledgment-messages";
 import type { Locale } from "./messages";
 
 type Item = {
+  alias?: string;
+  isMine?: boolean;
   id: string;
   assigneeId: string;
   acknowledgment: "pending" | "acknowledged" | "unavailable";
@@ -39,13 +43,17 @@ export function AssignmentPanel({
   locale,
   onUnauthorized,
   onChanged,
+  appointmentId,
+  readOnly = false,
 }: {
   locale: Locale;
   onUnauthorized(): void;
   onChanged(): void;
+  appointmentId: string;
+  readOnly?: boolean;
 }) {
   const t = acknowledgmentMessages[locale];
-  const [appointmentId, setAppointmentId] = useState("");
+  const es = locale === "es-MX";
   const [scope, setScope] = useState("");
   const [items, setItems] = useState<Item[]>([]);
   const [cursor, setCursor] = useState<string | null>(null);
@@ -288,35 +296,23 @@ export function AssignmentPanel({
   }
   return (
     <section className="assignment-panel" aria-labelledby="ack-title">
-      <h2 id="ack-title">{t.title}</h2>
-      <p>{t.warning}</p>
-      <form
-        onSubmit={(event) => {
-          event.preventDefault();
-          void load(appointmentId);
-        }}
+      <button
+        id="ack-title"
+        type="button"
+        disabled={Boolean(pending) || busy || state === "loading"}
+        onClick={() => void load(appointmentId)}
       >
-        <label>
-          {t.appointment}
-          <input
-            required
-            value={appointmentId}
-            disabled={Boolean(pending) || busy}
-            onChange={(event) => setAppointmentId(event.target.value)}
-          />
-        </label>
-        <button type="submit" disabled={Boolean(pending) || busy}>
-          {t.load}
-        </button>
-      </form>
-      {state === "loading" && <p role="status">{t.loading}</p>}
-      {state === "error" && <p role="alert">{t.error}</p>}
-      {state === "ready" && items.length === 0 && <p>{t.empty}</p>}
-      {revision !== null && (
-        <p>
-          {t.revision}: {revision}
+        <AppointmentIcon name="assign" />
+        {t.load}
+      </button>
+      {state === "loading" && (
+        <p role="status">
+          <LoadingSkeleton shape="list" />
+          {t.loading}
         </p>
       )}
+      {state === "error" && <p role="alert">{t.error}</p>}
+      {state === "ready" && items.length === 0 && <p>{t.empty}</p>}
       {notice && (
         <p
           role={
@@ -336,22 +332,34 @@ export function AssignmentPanel({
           {items.map((item) => (
             <li key={item.id}>
               <p>
-                {t.person}: <code>{item.assigneeId}</code> ·{" "}
-                {t[item.acknowledgment]}
+                {t.person}:{" "}
+                <strong>
+                  {item.isMine ? (es ? "Yo" : "Me") : item.alias || t.person}
+                </strong>{" "}
+                · {t[item.acknowledgment]}
                 {item.completedAt && <> · {t.completed}</>}
               </p>
-              {item.acknowledgment === "pending" && revision !== null && (
-                <button
-                  type="button"
-                  disabled={busy || Boolean(pending)}
-                  onClick={() =>
-                    setPending({ id: item.id, revision, action: "acknowledge" })
-                  }
-                >
-                  {t.acknowledge}
-                </button>
-              )}
-              {item.acknowledgment === "acknowledged" &&
+              {!readOnly &&
+                item.isMine &&
+                item.acknowledgment === "pending" &&
+                revision !== null && (
+                  <button
+                    type="button"
+                    disabled={busy || Boolean(pending)}
+                    onClick={() =>
+                      setPending({
+                        id: item.id,
+                        revision,
+                        action: "acknowledge",
+                      })
+                    }
+                  >
+                    {t.acknowledge}
+                  </button>
+                )}
+              {!readOnly &&
+                item.isMine &&
+                item.acknowledgment === "acknowledged" &&
                 !item.completedAt &&
                 revision !== null && (
                   <button
@@ -364,7 +372,7 @@ export function AssignmentPanel({
                     {t.completeOwn}
                   </button>
                 )}
-              {!item.completedAt && revision !== null && (
+              {!readOnly && !item.completedAt && revision !== null && (
                 <button
                   type="button"
                   disabled={busy || Boolean(pending)}
@@ -397,7 +405,10 @@ export function AssignmentPanel({
             {pending.action === "remove" && (
               <>
                 {" "}
-                <code>{pending.assigneeId}</code>
+                <strong>
+                  {items.find((item) => item.id === pending.id)?.alias ||
+                    t.person}
+                </strong>
               </>
             )}
           </p>

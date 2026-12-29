@@ -8,7 +8,7 @@ No endpoints implementados. IDs y actor de sesión; validar ámbito por objeto. 
 |---|---|
 | POST /owners/register | Registro propietario, verificación obligatoria de correo antes de habilitar acceso |
 | POST /assistant-invitations | Propietario emite invitación por correo limitada a su alcance |
-| POST /assistant-invitations/accept | Consumo autenticado por destinatario con correo verificado coincidente; un solo uso propuesto |
+| POST /assistant-invitations/accept | Consumo autenticado por destinatario con correo verificado coincidente; un solo uso, vigencia de 48 horas |
 | POST /events/:id/change-requests | Solicitud inmutable; devuelve 202 y estado PENDING |
 | GET /change-requests | Bandeja autorizada, paginada |
 | GET /change-requests/:id | Detalle autorizado |
@@ -126,3 +126,27 @@ v1.51 — políticas aprobadas de seguridad y privacidad. Referencia canónica: 
 ## Actualización v1.52 — infraestructura y operación
 v1.52 — decisiones OP01–OP09 vigentes; referencia canónica: `docs/operacion/CONSOLIDACION-INFRAESTRUCTURA-Y-OPERACION.md`. Las referencias históricas incompatibles se interpretan según esta versión. No se han ejecutado pruebas ni contratado recursos.
 - **OP05 — Pérdida de protección RPO:** RPO objetivo máximo 1 hora. Cuando no pueda demostrarse protección recuperable externa reciente, bloquear nuevas escrituras de negocio y mantener solo consultas autorizadas cuando sean seguras hasta recuperar protección. Evaluar punto duradero consistente y cadena de backup/WAL verificable, no antigüedad de último objeto. No encolar ni confirmar mutaciones, aprobaciones, sincronizaciones o reintentos como si se hubieran aplicado; no retornar 304 ni lecturas si seguridad no puede comprobarse. Mantener contención, revocación y bloqueo de acceso como controles de seguridad, sin reabrir escrituras ordinarias; diseño de evidencia durable de seguridad y operaciones indispensables para reparar protección pendiente. Restablecer escrituras únicamente tras comprobar protección, integridad y autorización operativa; alertar y auditar sin secretos. Umbrales preventivos, señal, reloj, gates transaccionales y excepciones técnicas requieren diseño y pruebas.
+
+## W02-UX · Presentación de Equipo
+
+Los vínculos activos devuelven `alias` de la contraparte, estable dentro de la agenda y derivado de los UUID del propietario y de la persona. No se consulta el correo. Es una etiqueta de presentación y nunca concede acceso. Las asignaciones devuelven `alias` e `isMine`, y el impacto de privatización incluye el alias del responsable. Las solicitudes incluyen `appointmentTitle` y `alias`. El detalle añade `targetAlias` cuando se propone una reasignación.
+
+Solo el detalle compartido o asignado incluye `reassignmentTargets` con pares `id, alias`. La lista queda vacía sin asignación propia vigente, si la cita empezó o si se canceló o completó. Se excluyen vínculos inactivos, personas fuera de la audiencia y responsables ya asignados. No existe un directorio general. Se mantienen las comprobaciones de autorización, revisión y aprobación del propietario al solicitar y resolver (AP1089 a AP1091).
+
+### W02-UX · Avisos
+
+Las páginas de `GET /api/v1/reminders/mine` y `GET /api/v1/reminders/received/owner/:ownerId` incluyen `title` y `startsAt` de la cita vigente en cada fila ya autorizada. El cliente ordena por `dueAt` y usa la hora de inicio para calcular la antelación. Solo el propietario puede gestionar sus recordatorios. No se habilitan entregas externas. La lectura de avisos se conserva en memoria de la sesión web, sin sincronización entre dispositivos.
+
+### Colores de citas por cuenta · W02-UX
+
+`GET /api/v1/appointment-colors/` devuelve `{sessionId, colors: [{target, color}]}` para la sesión autenticada. Solo incluye grupos y citas propias vigentes sin borrado. La web mantiene el resultado en RAM, lo descarta al perder la sesión y vuelve a consultarlo al recargar.
+
+`POST /api/v1/appointment-colors/update` recibe `{sessionId, target, color}` o `{sessionId, reset: true}`. El destino es un UUID de cita propia con horario o civil, o un grupo `timed`, `shared`, `civil` o `urgent`. El valor hexadecimal de seis dígitos lleva prefijo #. El valor nulo elimina la preferencia. La identidad procede del servidor. La operación no modifica la cita ni su revisión. Respuestas 204 al guardar, 400 en formato inválido, 401 si la sesión no corresponde, 404 si la cita no es accesible y 503 si no se puede confirmar la escritura.
+
+## Invitaciones y revocación de asistentes
+
+Emisión y aceptación usan la escritura verificada de A06. El envío se solicita después de confirmar la escritura. Un 202 no garantiza entrega. Solo el correo verificado destinatario puede consumir la invitación una vez. La revocación conserva el historial del trabajo completado y retira el acceso incluso si la cita sigue activa. Solo el trabajo pendiente puede volver al propietario.
+
+Para reingresar se requiere una invitación emitida después de la última revocación y su aceptación explícita. La revisión nueva invalida las selecciones y asignaciones anteriores. Las citas para todos los asistentes actuales y futuros vuelven a estar visibles. La aprobación de cambios exige al propietario original y un código vigente.
+
+En la demostración local los códigos se muestran en el equipo de prueba. El servidor con envío usa RESEND_API_KEY y RESEND_FROM solo en backend. El remitente de prueba de Resend permite enviar únicamente a la dirección de la cuenta del proveedor. Para otros destinatarios se requiere un dominio verificado.

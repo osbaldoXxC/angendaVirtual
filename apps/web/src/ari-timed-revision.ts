@@ -41,14 +41,28 @@ export function reviseAriTime(
   speech: string,
   alternative?: string,
 ) {
+  const normalized = speech
+    .trim()
+    .toLocaleLowerCase("es-MX")
+    .replace(/^(?:oye,?\s+)?(?:ari,?\s+)?(?:porfa(?:vor)?,?\s+)?/u, "")
+    .replace(
+      /^(?:no,\s*mejor|quise decir|perd[oó]n,? era|mejor que quede|m[eé]jor|mejro)\s+/u,
+      "mejor ",
+    )
+    .replace(/\s+(?:porfa|por favor)[.!]?$/u, "")
+    .replace(/\s+/gu, " ");
+  const day =
+    /^(?:mejor|p[aá]sala|c[aá]mbiala|solo cambia el d[ií]a)(?: para)?(?: el)? (\d{4}-\d\d-\d\d|\d{1,2} de [a-z]+ de \d{4})(?:,? (?:a la misma hora|sin cambiar la hora))?\.?$/u.exec(
+      normalized,
+    );
   const match =
     /^(?:confirmo(?: la cita| cita)?,\s*(?:pero\s+)?)?(?:mejor\s+(?:c[aá]mbiala\s+)?|c[aá]mbiala?\s+|(?:pero\s+)?)(?:a\s+las?\s+)((?:[01]\d|2[0-3]):[0-5]\d|[\p{L}\d]+(?:\s+y\s+(?:media|cuarto))?\s+de\s+la\s+(?:mañana|tarde|noche))\.?$/iu.exec(
-      speech.trim(),
+      normalized,
     );
   const correction = /^dije (?:por la|de la) (mañana|tarde|noche)\.?$/iu.exec(
     speech.trim(),
   );
-  if (!match && !correction && !alternative) return;
+  if (!match && !correction && !alternative && !day) return;
   const mode = Object.hasOwn(modes, review.modality)
     ? modes[review.modality]
     : undefined;
@@ -82,7 +96,29 @@ export function reviseAriTime(
     return;
   }
   let time = match?.[1].toLocaleLowerCase("es-MX") ?? "";
-  if (alternative) {
+  if (day && !alternative) {
+    const parts = day[1].split(" de ");
+    const months =
+      "enero febrero marzo abril mayo junio julio agosto septiembre octubre noviembre diciembre".split(
+        " ",
+      );
+    const iso =
+      parts.length === 1
+        ? day[1]
+        : [
+            parts[2],
+            String(months.indexOf(parts[1]) + 1).padStart(2, "0"),
+            parts[0].padStart(2, "0"),
+          ].join("-");
+    const parsed = new Date(iso + "T00:00:00Z");
+    if (
+      !Number.isFinite(parsed.getTime()) ||
+      parsed.toISOString().slice(0, 10) !== iso
+    )
+      return;
+    [date.year, date.month, date.day] = iso.split("-");
+    time = date.hour + ":" + date.minute;
+  } else if (alternative) {
     time = date.hour + ":" + date.minute;
   } else if (correction) {
     const previousHour = Number(date.hour);

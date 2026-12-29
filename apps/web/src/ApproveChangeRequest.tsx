@@ -1,3 +1,4 @@
+import { AppointmentIcon } from "./AppointmentIcon";
 import { useEffect, useRef, useState } from "react";
 import { post } from "./http";
 import type { Locale } from "./messages";
@@ -220,17 +221,21 @@ export function ApproveChangeRequest({
   }
   return (
     <section>
-      <h4>{es ? "Aprobar solicitud" : "Approve request"}</h4>
+      {stage !== "idle" && (
+        <h4>{es ? "Aprobar solicitud" : "Approve request"}</h4>
+      )}
       {message && <p role="status">{message}</p>}
       {stage === "idle" && (
         <button
+          className="primary team-approve"
           type="button"
           onClick={() => {
             setMessage("");
             setStage("start-confirm");
           }}
         >
-          {es ? "Solicitar código" : "Request code"}
+          <AppointmentIcon name="complete" />
+          {es ? "Aprobar solicitud" : "Approve request"}
         </button>
       )}
       {stage === "start-confirm" && (

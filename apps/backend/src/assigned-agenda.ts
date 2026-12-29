@@ -1,3 +1,4 @@
+import { reassignmentTargets } from "./team-directory.js";
 import type { PrismaClient } from "@prisma/client";
 import { z } from "zod";
 import { authenticateAccessToken } from "./session-tokens.js";
@@ -76,6 +77,18 @@ export async function queryAssignedAgenda(
         AND (${target}::uuid IS NOT NULL OR x.id > ${cursor}::uuid)
       ORDER BY x.id LIMIT ${query.kind === "detail" ? 1 : pageSize + 1} FOR SHARE OF x, a, l
     `;
+    const targets =
+      query.kind === "detail" &&
+      rows[0]?.assignment_id &&
+      !rows[0].assignment_completed_at
+        ? await reassignmentTargets(
+            tx,
+            owner.data,
+            actor.userId,
+            query.id,
+            clock(),
+          )
+        : [];
     const current = await authenticateAccessToken(tx, accessToken, clock);
     if (!current || current.sessionId !== actor.sessionId)
       return { status: "unauthorized" as const };
@@ -104,6 +117,7 @@ export async function queryAssignedAgenda(
       assignmentCompletedAt: row.assignment_completed_at,
       ...(query.kind === "detail"
         ? {
+            reassignmentTargets: targets,
             reason: row.reason,
             place: row.place,
             address: row.address,

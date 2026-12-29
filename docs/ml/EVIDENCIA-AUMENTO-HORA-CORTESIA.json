@@ -1,0 +1,28 @@
+{
+  "version": "clock-courtesy-train-es-v1",
+  "dataset": {
+    "file": "development-06cecdf1d0e9b8bd.jsonl",
+    "sha256": "06cecdf1d0e9b8bd8035f978c2bb2e018a13b3f8d109699685fd5ec370ef95ce",
+    "rows": 3164
+  },
+  "validation_sha256": "771756418433992eafbf8b20e0a7d3c2f815cf5adda14d0db8df5bb172486c86",
+  "partition_index_sha256": "a57c144fdebfbef5505befda2901fa28f8556961e3ce87fa8c214f2bdbcc652d",
+  "added": 96,
+  "excluded": 0,
+  "groups": 8,
+  "added_sha256": "f2fcd3aaded7e22ae6a6075813c6f527fb5d009c691f9d9d61d9228ba2bd0adb",
+  "roles": {
+    "EVENT_TITLE": 96,
+    "DATE": 96,
+    "TIME": 96,
+    "LOCATION": 96
+  },
+  "clock_corrections": 11,
+  "reviewed_by_human": false,
+  "trained": false,
+  "limitations": [
+    "Weak synthetic labels; no human review.",
+    "Protected partition collisions checked using index hashes and groups; normalized similarity cannot be checked without protected text.",
+    "CRF training rebuilds from scratch; it does not fine-tune the checkpoint."
+  ]
+}

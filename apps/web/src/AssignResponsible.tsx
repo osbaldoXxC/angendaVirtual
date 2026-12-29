@@ -1,10 +1,16 @@
+import { LoadingSkeleton } from "./LoadingSkeleton";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { getWithSession, post } from "./http";
 import { assignmentMessages } from "./assignment-messages";
 import type { Locale } from "./messages";
 
 type Pending = { assigneeId: string; requestKey: string; baseVersion: number };
-type Link = { id: string; assistantId: string; role: "OWNER" | "ASSISTANT" };
+type Link = {
+  alias?: string;
+  id: string;
+  assistantId: string;
+  role: "OWNER" | "ASSISTANT";
+};
 type Status =
   | "invalid"
   | "unavailable"
@@ -33,6 +39,7 @@ export function AssignResponsible({
   onClose(): void;
 }) {
   const t = assignmentMessages[locale];
+  const [self, setSelf] = useState("");
   const [assigneeId, setAssigneeId] = useState("");
   const [pending, setPending] = useState<Pending | null>(null);
   const [status, setStatus] = useState<Status>(null);
@@ -50,6 +57,9 @@ export function AssignResponsible({
     },
     [],
   );
+  useEffect(() => {
+    void load();
+  }, []);
   async function load(next?: string) {
     const turn = ++generation.current;
     setLinksState("loading");
@@ -115,9 +125,7 @@ export function AssignResponsible({
     setBusy(true);
     setStatus(null);
     const turn = ++generation.current;
-    setLinksState("idle");
-    setLinks([]);
-    setCursor(null);
+
     try {
       const response = await getWithSession("/api/v1/appointments/mine");
       if (turn !== generation.current) return;
@@ -135,6 +143,7 @@ export function AssignResponsible({
         setStatus("unavailable");
         return;
       }
+      setSelf(data.ownerId.toLowerCase());
       setAssigneeId(data.ownerId.toLowerCase());
     } catch {
       if (turn === generation.current) setStatus("unavailable");
@@ -146,7 +155,7 @@ export function AssignResponsible({
   function prepare(event: FormEvent) {
     event.preventDefault();
     if (flight.current || pending) return;
-    if (!uuid.test(assigneeId)) {
+    if (!uuid.test(assigneeId) || !chosen) {
       setStatus("invalid");
       return;
     }
@@ -156,9 +165,7 @@ export function AssignResponsible({
     }
     generation.current++;
     setStatus(null);
-    setLinks([]);
-    setCursor(null);
-    setLinksState("idle");
+
     setPending({
       assigneeId,
       baseVersion,
@@ -219,6 +226,12 @@ export function AssignResponsible({
       if (turn === generation.current) setBusy(false);
     }
   }
+  const chosen =
+    assigneeId === self
+      ? locale === "es-MX"
+        ? "Yo"
+        : "Me"
+      : links.find((l) => l.assistantId === assigneeId)?.alias;
   return (
     <section className="assignment-editor" aria-labelledby="assign-title">
       <h3 id="assign-title">{t.assign}</h3>
@@ -232,33 +245,26 @@ export function AssignResponsible({
         <>
           <button
             type="button"
-            disabled={busy}
+            disabled={busy || linksState === "loading"}
             onClick={() => void selectSelf()}
           >
             {t.selectSelf}
           </button>
-          <button type="button" disabled={busy} onClick={() => void load()}>
-            {t.links}
-          </button>
-          {linksState === "loading" && <p role="status">{t.loading}</p>}
+          {linksState === "error" && (
+            <button type="button" disabled={busy} onClick={() => void load()}>
+              {t.links}
+            </button>
+          )}
+          {linksState === "loading" && (
+            <p role="status">
+              <LoadingSkeleton shape="field" />
+              {t.loading}
+            </p>
+          )}
           {linksState === "error" && <p role="alert">{t.linkError}</p>}
           {linksState === "ready" && links.length === 0 && !cursor && (
             <p>{t.noLinks}</p>
           )}
-          <ul>
-            {linksState === "ready" &&
-              links.map((link) => (
-                <li key={link.id}>
-                  <code>{link.assistantId}</code>{" "}
-                  <button
-                    type="button"
-                    onClick={() => setAssigneeId(link.assistantId)}
-                  >
-                    {t.select}
-                  </button>
-                </li>
-              ))}
-          </ul>
           {cursor && linksState === "ready" && (
             <button type="button" onClick={() => void load(cursor)}>
               {t.more}
@@ -267,12 +273,28 @@ export function AssignResponsible({
           <form onSubmit={prepare}>
             <label>
               {t.id}
-              <input
+              <select
                 required
                 disabled={busy}
                 value={assigneeId}
-                onChange={(event) => setAssigneeId(event.target.value)}
-              />
+                onChange={(e) => setAssigneeId(e.target.value)}
+              >
+                <option value="">{t.select}</option>
+                {self && (
+                  <option value={self}>
+                    {locale === "es-MX" ? "Yo" : "Me"}
+                  </option>
+                )}
+                {links.map((link) => (
+                  <option
+                    key={link.id}
+                    value={link.assistantId}
+                    disabled={!link.alias}
+                  >
+                    {link.alias || t.unavailable}
+                  </option>
+                ))}
+              </select>
             </label>
             <button className="primary" disabled={busy}>
               {t.assign}
@@ -283,7 +305,7 @@ export function AssignResponsible({
       {pending && !status && (
         <div>
           <p>
-            {t.warning} <code>{pending.assigneeId}</code>
+            {t.warning} <strong>{chosen}</strong>
           </p>
           <button
             className="primary"

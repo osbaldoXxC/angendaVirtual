@@ -1,3 +1,5 @@
+import { queryAssignedAgenda } from "../src/assigned-agenda.js";
+import { listOwnAssistantLinks } from "../src/collaboration-queries.js";
 import { randomUUID } from "node:crypto";
 import { PrismaPg } from "@prisma/adapter-pg";
 import { PrismaClient } from "@prisma/client";
@@ -122,6 +124,64 @@ describe.runIf(process.env.AGENDA_TEST_PREPARED === "1")(
       await db.calendar.deleteMany({ where: { ownerId } });
       await db.user.deleteMany({ where: { id: { in: users } } });
       await db.$disconnect();
+    });
+    it("limits reassignment choices to the live scope of my own assignment", async () => {
+      const id = randomUUID();
+      const detail = { kind: "detail" as const, id };
+      const event = await db.timedAppointment.findUniqueOrThrow({
+        where: { id: appointmentId },
+      });
+      await db.timedAppointment.create({
+        data: { ...event, id, viewerLinks: undefined, visibility: "SHARED" },
+      });
+      const assignment = {
+        id: randomUUID(),
+        appointmentId: id,
+        ownerId,
+        assigneeId: includedId,
+        linkRevision: 1,
+        createdAt: now,
+      };
+      try {
+        const links = await listOwnAssistantLinks(db, owner, null, clock);
+        if (links.status !== "ok") throw Error("links");
+        const alias = links.items.find((l) => l.assistantId === otherId)?.alias;
+        expect(alias).toBeTruthy();
+        const read = () =>
+          querySharedAgenda(db, included, ownerId, clock, detail);
+        expect(await read()).toMatchObject({
+          status: "ok",
+          items: [{ reassignmentTargets: [] }],
+        });
+        await db.appointmentAssignment.create({ data: assignment });
+        const expected = {
+          status: "ok",
+          items: [{ reassignmentTargets: [{ id: otherId, alias }] }],
+        };
+        expect(await read()).toMatchObject(expected);
+        expect(
+          await queryAssignedAgenda(db, included, clock, ownerId, detail),
+        ).toMatchObject(expected);
+        expect(
+          await queryAssignedAgenda(db, other, clock, ownerId, detail),
+        ).toMatchObject({ status: "not-found" });
+        await db.timedAppointment.update({
+          where: { id },
+          data: { viewerLinks: { [linkId]: 1 } },
+        });
+        expect(await read()).toMatchObject({
+          status: "ok",
+          items: [{ reassignmentTargets: [] }],
+        });
+        expect(
+          await querySharedAgenda(db, other, ownerId, clock, detail),
+        ).toMatchObject({ status: "not-found" });
+      } finally {
+        await db.appointmentAssignment.deleteMany({
+          where: { appointmentId: id },
+        });
+        await db.timedAppointment.delete({ where: { id } });
+      }
     });
     it("saves exact settings, checks observations, permits edits and safely reactivates", async () => {
       await withSyntheticCustody(async (guarded) => {

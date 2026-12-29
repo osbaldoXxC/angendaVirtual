@@ -23,6 +23,8 @@ class DurationMention:
     value: timedelta | None = None
 
 
+HOUR_12_PATTERN = r"(?:una|dos|tres|cuatro|cinco|seis|siete|ocho|nueve|diez|once|doce|[1-9]|1[0-2])"
+
 _UNITS = {
     "cero": 0, "un": 1, "uno": 1, "una": 1, "dos": 2, "tres": 3, "cuatro": 4, "cinco": 5,
     "seis": 6, "siete": 7, "ocho": 8, "nueve": 9, "diez": 10, "once": 11, "doce": 12,
@@ -69,6 +71,11 @@ def normalize_time(value: object, *, clock_format: Literal["auto", "24h"] = "aut
     period = suffix.group(1).replace(".", "").replace(" ", "") if suffix else None
     if suffix:
         text = text[:suffix.start()]
+    on_the_hour = re.fullmatch(rf"({HOUR_12_PATTERN}) en punto", text)
+    if on_the_hour:
+        if period not in ("delamanana", "delatarde", "delanoche"):
+            return TimeMention("invalid")
+        text = on_the_hour[1]
     pieces = text.split(":")
     if len(pieces) == 2 and re.fullmatch(r"[0-9]{1,2}", pieces[0]) and re.fullmatch(r"[0-9]{2}", pieces[1]):
         hour, minute = int(pieces[0]), int(pieces[1])

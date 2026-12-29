@@ -40,8 +40,8 @@ test("Ari reacts to the pointer and password without changing sign-in", async ()
         pathname === "/agenda-mark.webp"
       )
         return route.fulfill({ path: join(root, "public", pathname) });
-      if (pathname === "/ari.webp")
-        return route.fulfill({ path: join(root, "public/ari.webp") });
+      if (pathname === "/ari-compact.webp")
+        return route.fulfill({ path: join(root, "public/ari-compact.webp") });
       return route.fulfill({ status: 401 });
     });
     await page.goto(origin);

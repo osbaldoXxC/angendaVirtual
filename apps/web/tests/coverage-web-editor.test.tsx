@@ -63,10 +63,8 @@ const cases: Record<keyof typeof traces, Example[]> = {
     ...[
       "Title",
       "Reason",
-      "Place",
       "IANA time zone",
       "Start with UTC offset",
-      "Address",
       "CUSTOM",
       "offset",
       "end",
@@ -186,7 +184,9 @@ for (const scenario of Object.keys(traces) as Array<keyof typeof traces>) {
             expect(ui.notice()).toContain(
               invalid === "range"
                 ? t.invalidRange
-                : ["offset", "end", "zone"].includes(invalid!)
+                : ["offset", "end", "zone", "Start with UTC offset"].includes(
+                      invalid!,
+                    )
                   ? t.invalidTime
                   : t.invalid,
             );
@@ -521,3 +521,47 @@ for (const es of [true, false])
       );
     }
   }
+
+for (const omit of ["place", "address", "time"] as const)
+  it(`creates with optional ${omit} omitted`, async () => {
+    const onChanged = vi.fn();
+    const onCivilCreated = vi.fn();
+    const ui = await mount(() =>
+      AppointmentEditor({
+        locale: "en-US",
+        appointment: null,
+        calendarId,
+        mode: "create",
+        onChanged,
+        onCivilCreated,
+        onUnauthorized: vi.fn(),
+        onClose: vi.fn(),
+        selectedDay: "2028-02-29",
+      }),
+    );
+    for (const [label, value] of [
+      [t.title, "Taller"],
+      [t.reason, "Revisión"],
+      [t.zone, "UTC"],
+      ...(omit === "time" ? [] : [[t.start, "2028-02-29T10:00:00Z"]]),
+      ...(omit === "place" ? [] : [[t.place, "Sala"]]),
+      ...(omit === "address" ? [] : [[t.address, "Calle Azul"]]),
+    ])
+      await ui.change(label, value);
+    send.mockResolvedValueOnce(Response.json({ id }, { status: 201 }));
+    await ui.submit();
+    expect(send).toHaveBeenCalledExactlyOnceWith(
+      omit === "time" ? "/api/v1/appointments/civil" : path,
+      expect.objectContaining({
+        title: "Taller",
+        reason: "Revisión",
+        place: omit === "place" ? "" : "Sala",
+        ...(omit === "time"
+          ? { type: "DATE_ONLY", startDate: "2028-02-29" }
+          : { startsAt: "2028-02-29T10:00:00Z" }),
+      }),
+    );
+    if (omit === "address")
+      expect(send.mock.calls[0][1]).not.toHaveProperty("address");
+    expect(omit === "time" ? onCivilCreated : onChanged).toHaveBeenCalledOnce();
+  });

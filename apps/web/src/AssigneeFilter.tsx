@@ -1,3 +1,4 @@
+import { LoadingSkeleton } from "./LoadingSkeleton";
 import { useEffect, useRef, useState } from "react";
 import { getWithSession } from "./http";
 import type { Locale } from "./messages";
@@ -119,6 +120,7 @@ export function AssigneeFilter({
   return (
     <fieldset disabled={disabled || busy}>
       <legend>{es ? "Filtrar por responsable" : "Filter by assignee"}</legend>
+      {busy && <LoadingSkeleton shape="field" locale={locale} />}
       <button type="button" onClick={() => void load()}>
         {es ? "Cargar responsables disponibles" : "Load available assignees"}
       </button>

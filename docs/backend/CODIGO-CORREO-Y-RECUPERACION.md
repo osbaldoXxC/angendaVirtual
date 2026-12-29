@@ -2,7 +2,16 @@
 
 > Consulta v2.0: `docs/vigente/02-SEGURIDAD-Y-PRIVACIDAD.md` y `docs/vigente/INDICE.md`. Este documento conserva detalles e historia por versión; las decisiones explícitas posteriores sustituyen únicamente puntos incompatibles. No aplicar propuestas o referencias antiguas como decisiones nuevas; consultar residual si hay choque.
 
-Estado: decisiones confirmadas; diseño de controles y contratos candidato hasta A01. No implementación.
+## Actualización W02-AUTH-RESET · 2026-12-28
+
+El registro verifica la dirección. Al entrar con contraseña se exige código de acceso si falta una credencial de dispositivo válida para esa cuenta. La aprobación de cambios y la regeneración de códigos mantienen sus propios desafíos. El restablecimiento por correo es independiente del código de respaldo de 32 caracteres.
+
+- «¿Olvidaste tu contraseña?» solicita un código mediante POST `/api/v1/auth/password/reset/start` con `email`. Para una dirección válida, 202 es una respuesta genérica, incluso si la cuenta no existe. No garantiza la entrega. Se limita por identidad, IP y volumen global. El reenvío espera 120 segundos, sustituye al anterior y conserva los intentos fallidos mientras el desafío siga vigente.
+- POST `/api/v1/auth/password/reset/confirm` recibe `email`, `code` y `password`. El código de ocho caracteres vence a los diez minutos, admite cinco intentos fallidos y se guarda como HMAC vinculado a cuenta, credencial y desafío. Se aplica la política de contraseña del registro. Respuestas posibles incluyen 400 por formato, 403 por rechazo, 422 por contraseña comprometida y 503 por indisponibilidad.
+- El éxito devuelve 204 sin iniciar sesión. El cambio atómico consume el código, revoca sesiones y desafíos de autenticación e invalida los dispositivos recordados. El siguiente ingreso requiere verificar el dispositivo otra vez.
+- Migración `20261228000100_email_password_reset`. En la demo aislada solo hay avisos locales para identidades sintéticas permitidas y un catálogo reducido de prueba. El servidor ordinario requiere el catálogo verificado y transporte configurado.
+
+## Antecedentes de diseño
 
 ## Autenticación
 Contraseña válida → sesión parcial vinculada al usuario y propósito LOGIN → generar código aleatorio criptográfico y enviar por Resend a correo verificado → verificar desafío → consumir de forma atómica → emitir sesión completa web/móvil. Correo de registro tiene propósito distinto y no sustituye el desafío de acceso. No entregar códigos LOGIN por HTTP. La única excepción aprobada son los diez códigos de recuperación en la respuesta protegida, de una sola operación de inicialización solicitada expresamente; no registrar secretos ni incluirlos en URL. El código por correo no es resistente a phishing; NIST SP 800-63B-4 excluye email como autenticador fuera de banda. Se conserva la elección, se documenta riesgo residual y se exige revisión antes de producción. No anunciar AAL2 ni MFA conforme NIST por este diseño.

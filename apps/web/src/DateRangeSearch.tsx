@@ -1,3 +1,4 @@
+import { LoadingSkeleton } from "./LoadingSkeleton";
 import {
   validRecurrenceReference,
   type RecurrenceReference,
@@ -427,6 +428,7 @@ export function DateRangeSearch({
           {es ? "Buscar" : "Search"}
         </button>
       </fieldset>
+      {busy && <LoadingSkeleton shape="list" locale={locale} />}
       {message && <p role="status">{message}</p>}
       <ul>
         {items.map((item) => (

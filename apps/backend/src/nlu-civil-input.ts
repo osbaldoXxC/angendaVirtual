@@ -129,7 +129,7 @@ export function checkedCivilFields(
   const modality = modes[mode.toLowerCase() as keyof typeof modes];
   if (
     !modality ||
-    (modality === "IN_PERSON") !== !!address ||
+    (modality !== "IN_PERSON" && !!address) ||
     [reason, place, address].some((v) => v && unclear.test(v))
   )
     return null;

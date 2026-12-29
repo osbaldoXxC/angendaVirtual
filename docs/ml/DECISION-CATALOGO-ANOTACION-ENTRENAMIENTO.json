@@ -1,0 +1,13 @@
+{
+  "decision": "approved_for_annotation_and_training_only",
+  "authority": "explicit_owner_decision",
+  "catalog_path": "packages/agenda_nlu/src/agenda_nlu/semantic_catalog.json",
+  "catalog_version": "0.2.0-candidate",
+  "catalog_status": "candidate",
+  "canonicalization": "UTF-8 JSON; sorted keys; ensure_ascii=false; separators comma and colon without spaces; no trailing newline; non-finite numbers rejected",
+  "canonical_sha256": "34be7641aeaa6e1f6d64a82ff72140a3c64c0d7a8902c4d1993ee7e6036b56df",
+  "intent_count": 28,
+  "entity_count": 38,
+  "scope": ["annotation", "training"],
+  "not_decided": ["CHANGE versus EVENT_TITLE", "thresholds", "product", "model weights", "publication"]
+}

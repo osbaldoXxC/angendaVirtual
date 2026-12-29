@@ -119,8 +119,17 @@ for (const [name, filename] of Object.entries(images)) {
   ) {
     throw new Error("Expected WebP: " + filename);
   }
-  const revision = createHash("sha256").update(data).digest("hex").slice(0, 12);
-  urls[name] = "/" + filename + "?v=" + revision;
+  // The web UI displays Ari at small sizes. Keep the native source at full resolution.
+  const webFile = name === "ari" ? "ari-compact.webp" : filename;
+  const webData =
+    webFile === filename
+      ? data
+      : await readFile(resolve("apps/web/public/" + webFile));
+  const revision = createHash("sha256")
+    .update(webData)
+    .digest("hex")
+    .slice(0, 12);
+  urls[name] = "/" + webFile + "?v=" + revision;
   if (name === "logo" || name === "maskable") continue;
   const destination = resolve("apps/mobile/assets/" + name + ".webp");
   if (check) {

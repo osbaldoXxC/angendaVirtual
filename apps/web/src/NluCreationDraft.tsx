@@ -310,9 +310,7 @@ function AnswerDraft({
   const address = match && isPlace ? match[2] : undefined;
   const addressValid =
     !isPlace ||
-    (prefix.mode === "presencial"
-      ? Boolean(prefix.address) !== Boolean(address)
-      : !address);
+    (prefix.mode === "presencial" ? !(prefix.address && address) : !address);
   const preview = text + ". " + answer;
   const unclear =
     /(?:^|\s)(?:con|sin|entre|y|tambi[eé]n|despu[eé]s|pero|salvo|excepto|presencial|virtual|telef[oó]nica|si|pendiente|por\s+definir)(?=\s|$)/iu;
@@ -431,7 +429,7 @@ function Draft({
     (prefix.reason || validField(reason)) &&
     (prefix.place || validField(place)) &&
     Boolean(selectedMode) &&
-    (selectedMode !== "presencial" || prefix.address || validField(address)) &&
+    (!address.trim() || validField(address)) &&
     Array.from(preview).length <= 512;
   const titleField = !prefix.title && (
     <label>

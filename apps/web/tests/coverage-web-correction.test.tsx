@@ -111,7 +111,7 @@ async function replay(
           confirmed: true,
           title: "Corregida",
           reason: "Seguimiento",
-          place: "Sala 2",
+          place: omit === "place" ? " " : "Sala 2",
           justification: "Dato incorrecto",
         });
         expect(ui.tags("fieldset")[0].disabled).toBe(true);
@@ -164,7 +164,10 @@ for (const es of [true, false]) {
   const lang = es ? "es " : "en ";
   for (const key of ["Expired", "Denied", "Saved"] as const)
     it(lang + key, () => replay(key, es, es));
-  for (const field of ["title", "reason", "place", "justification"])
+  it(lang + "optional place", () =>
+    replay("Saved", es, es, undefined, "place"),
+  );
+  for (const field of ["title", "reason", "justification"])
     it(lang + "missing " + field, () =>
       replay("Invalid", es, es, undefined, field),
     );

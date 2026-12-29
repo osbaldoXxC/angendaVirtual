@@ -1,3 +1,4 @@
+import { LoadingSkeleton } from "./LoadingSkeleton";
 import { useEffect, useRef, useState } from "react";
 import { getWithSession, post } from "./http";
 import type { Locale } from "./messages";
@@ -137,7 +138,6 @@ export function HistoricalCorrection({
       !globalThis.crypto?.randomUUID ||
       !title.trim() ||
       !reason.trim() ||
-      !place.trim() ||
       !justification.trim()
     ) {
       setMessage(
@@ -167,6 +167,7 @@ export function HistoricalCorrection({
           ? "Corregir cita pasada o realizada"
           : "Correct past or completed appointment"}
       </h3>
+      {busy && !pending && <LoadingSkeleton shape="detail" locale={locale} />}
       <p>
         {es
           ? "La corrección conserva el estado y los acuses; no reactiva recordatorios. El servidor comprueba la fecha."

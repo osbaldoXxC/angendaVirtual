@@ -1,3 +1,4 @@
+import { sendCalendarPage } from "./agenda-cache.js";
 import type { PrismaClient } from "@prisma/client";
 import { createHash } from "node:crypto";
 import {
@@ -483,6 +484,7 @@ export function createTimedAppointmentRouter(
       const page = rows.slice(0, 100);
       return {
         status: "ok" as const,
+        actor,
         items: page.map((row) => ({
           id: row.id,
           calendarId: row.calendar_id,
@@ -520,7 +522,7 @@ export function createTimedAppointmentRouter(
       response.status(400).end();
       return;
     }
-    sendAuthJson(response, 200, {
+    sendCalendarPage(request, response, result.actor, {
       items: result.items,
       nextCursor: result.nextCursor,
     });

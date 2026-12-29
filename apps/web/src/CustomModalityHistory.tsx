@@ -1,3 +1,4 @@
+import { LoadingSkeleton } from "./LoadingSkeleton";
 import { useEffect, useRef, useState } from "react";
 import { getWithSession } from "./http";
 import type { Locale } from "./messages";
@@ -123,6 +124,7 @@ export function CustomModalityHistory({
   return (
     <section>
       <h3>{es ? "Historial de modalidad propia" : "Own modality history"}</h3>
+      {busy && <LoadingSkeleton shape="list" locale={locale} />}
       <button type="button" disabled={busy} onClick={() => void loadRetired()}>
         {es ? "Consultar retiradas" : "Load retired"}
       </button>

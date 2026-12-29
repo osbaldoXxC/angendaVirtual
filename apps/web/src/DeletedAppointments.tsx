@@ -1,3 +1,4 @@
+import { LoadingSkeleton } from "./LoadingSkeleton";
 import { useEffect, useRef, useState } from "react";
 import { getWithSession, post } from "./http";
 import { deletedMessages } from "./deleted-messages";
@@ -201,7 +202,12 @@ export function DeletedAppointments({
       >
         {t.load}
       </button>
-      {status === "loading" && <p role="status">{t.loading}</p>}
+      {status === "loading" && (
+        <p role="status">
+          <LoadingSkeleton shape="list" />
+          {t.loading}
+        </p>
+      )}
       {status === "ready" && items.length === 0 && <p>{t.empty}</p>}
       {[
         "error",

@@ -1,3 +1,4 @@
+import { LoadingSkeleton } from "./LoadingSkeleton";
 import { useEffect, useRef, useState } from "react";
 import { getWithSession } from "./http";
 import type { Locale } from "./messages";
@@ -68,6 +69,7 @@ export function CivilCompletionHistory({
   return (
     <section>
       <h4>{es ? "Finalización" : "Completion"}</h4>
+      {busy && <LoadingSkeleton shape="list" locale={locale} />}
       <button type="button" disabled={busy} onClick={() => void load()}>
         {es ? "Consultar finalización" : "Load completion"}
       </button>

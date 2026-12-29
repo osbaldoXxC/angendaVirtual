@@ -1,3 +1,4 @@
+import { LoadingSkeleton } from "./LoadingSkeleton";
 import { useEffect, useState } from "react";
 import { getWithSession, post } from "./http";
 import type { Locale } from "./messages";
@@ -26,7 +27,10 @@ export function AriLearningControls({ locale }: { locale: Locale }) {
   const [busy, setBusy] = useState(true);
   const [error, setError] = useState(false);
   const [confirmErase, setConfirmErase] = useState(false);
+  const [retry, setRetry] = useState(0);
   useEffect(() => {
+    setError(false);
+    setBusy(true);
     let active = true;
     void getWithSession(path)
       .then(readResult)
@@ -42,7 +46,7 @@ export function AriLearningControls({ locale }: { locale: Locale }) {
     return () => {
       active = false;
     };
-  }, []);
+  }, [retry]);
   async function change(action: "enable" | "pause" | "erase") {
     if (busy) return;
     setBusy(true);
@@ -51,6 +55,8 @@ export function AriLearningControls({ locale }: { locale: Locale }) {
       setState(await readResult(await post(path, { action })));
       setConfirmErase(false);
     } catch {
+      setState(undefined);
+      setConfirmErase(false);
       setError(true);
     } finally {
       setBusy(false);
@@ -66,12 +72,24 @@ export function AriLearningControls({ locale }: { locale: Locale }) {
           ? "Puedes permitir que Ari use correcciones de citas guardadas para mejorar sus sugerencias. El aprendizaje usa categorías, sin audio ni transcripciones. Puedes pausarlo o borrar las señales de tu cuenta."
           : "You can let Ari use corrections to saved appointments to improve its suggestions. Learning uses categories, without audio or transcripts. You can pause it or erase your account's signals."}
       </p>
-      {busy && <p role="status">{es ? "Consultando…" : "Checking…"}</p>}
+      {busy && (
+        <p role="status">
+          <LoadingSkeleton shape="field" />
+          {es ? "Consultando…" : "Checking…"}
+        </p>
+      )}
       {error && (
         <p role="alert">
           {es
             ? "No se pudo verificar el aprendizaje. Inténtalo de nuevo."
             : "Could not verify learning. Please try again."}
+          <button
+            type="button"
+            disabled={busy}
+            onClick={() => setRetry((value) => value + 1)}
+          >
+            {es ? "Consultar estado" : "Check status"}
+          </button>
         </p>
       )}
       {state && !state.available && (

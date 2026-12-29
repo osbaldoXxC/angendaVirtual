@@ -1,3 +1,4 @@
+import { LoadingSkeleton } from "./LoadingSkeleton";
 import { AssignmentReminderConfirmations } from "./AssignmentReminderConfirmations";
 import { InitialReminders } from "./InitialReminders";
 import { ReminderDialog } from "./ReminderDialog";
@@ -388,6 +389,7 @@ export function ReminderPanel({
             status === "loading" || status === "success" ? "status" : "alert"
           }
         >
+          {status === "loading" && <LoadingSkeleton shape="detail" />}
           {t[status]}
         </p>
       )}

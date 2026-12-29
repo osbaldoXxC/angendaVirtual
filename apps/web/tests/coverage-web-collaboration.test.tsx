@@ -1,9 +1,8 @@
 import { act } from "react";
 import { it, expect, vi } from "vitest";
 import { mount } from "./coverage-web-controls";
-import { Collaboration } from "../src/Collaboration";
-import { CollaborationLists } from "../src/CollaborationLists";
-import { SelectAssignedForRequest } from "../src/SelectAssignedForRequest";
+import { TeamAction, type TeamContext } from "../src/Collaboration";
+
 import { ReassignmentProposal } from "../src/ReassignmentProposal";
 import { collaborationMessages } from "../src/collaboration-messages";
 import { post } from "../src/http";
@@ -36,8 +35,35 @@ async function replay(
   const onUnauthorized = vi.fn();
   const locale = es ? "es-MX" : "en-US",
     t = collaborationMessages[locale];
-  const ui = await mount(() => Collaboration({ locale, onUnauthorized }));
   const invalid = key === "Invalid";
+  const onClose = vi.fn();
+  const context: TeamContext =
+    mode === "create"
+      ? {
+          action: mode,
+          id: variant === "badId" ? "bad" : id,
+          version:
+            variant === "version"
+              ? 0
+              : variant === "unsafe"
+                ? Number.MAX_SAFE_INTEGER + 1
+                : 3,
+          title: "Original",
+          reason: "Actual",
+          place: "Antes",
+          assignmentId,
+          targets: [{ id: targetAssigneeId, alias: "Brisa" }],
+        }
+      : mode === "invite" || mode === "accept"
+        ? { action: mode }
+        : {
+            action: mode,
+            id: invalid ? "bad" : mode === "revoke" ? id : requestId,
+            label: "Brisa",
+          };
+  const ui = await mount(() =>
+    TeamAction({ locale, onUnauthorized, context, onClose }),
+  );
   const success = () =>
     mode === "create"
       ? Response.json(
@@ -76,59 +102,26 @@ async function replay(
   for (const [action] of traces[key]) {
     switch (action) {
       case "enter":
-        await ui.change(t.choose, mode);
+        expect(ui.contents()).not.toContain(requestId);
         if (mode === "invite")
           await ui.change(t.email, invalid ? " " : " " + email + " ");
         if (mode === "accept")
           await ui.change(t.token, invalid ? "short" : token);
-        if (mode === "revoke") {
-          if (es && !invalid)
-            await act(async () => ui.child(CollaborationLists)!.onUseLink(id));
-          else await ui.change(t.assistantId, invalid ? "bad" : id);
-        }
-        if (mode === "withdraw" || mode === "reject") {
-          if (es && !invalid)
-            await act(async () =>
-              ui.child(CollaborationLists)!.onUseRequest(requestId, mode),
-            );
-          else await ui.change(t.requestId, invalid ? "bad" : requestId);
+        if (mode === "withdraw" || mode === "reject")
           await ui.change(
             t.resolutionReason,
             mode === "reject" ? " Duplicada " : " ",
           );
-        }
         if (mode === "create") {
-          await ui.change(t.appointmentId, variant === "badId" ? "bad" : id);
-          await ui.change(
-            t.baseVersion,
-            variant === "version"
-              ? "0"
-              : variant === "unsafe"
-                ? "9007199254740992"
-                : "3",
-          );
           if (variant !== "only" && variant !== "empty") {
             await ui.change(t.titleField, " Nuevo ");
             await ui.change(t.reasonField, " Control ");
             await ui.change(t.placeField, " Sala ");
           }
-          if (variant === "only")
-            await act(async () =>
-              ui
-                .child(SelectAssignedForRequest)!
-                .onSelect({ appointmentId: id, assignmentId, version: 3 }),
-            );
-          else if (variant !== "plain" && variant !== "empty")
+          if (!["plain", "empty"].includes(variant))
             await ui.change(
-              es ? "ID de asignación" : "Assignment ID",
-              assignmentId,
-            );
-          if (!["plain", "empty", "partial"].includes(variant))
-            await ui.change(
-              es
-                ? "ID del colaborador de destino"
-                : "Destination collaborator ID",
-              targetAssigneeId,
+              es ? "Proponer otro responsable" : "Suggest another assignee",
+              variant === "partial" ? "bad" : targetAssigneeId,
             );
         }
         expect(write).not.toHaveBeenCalled();
@@ -142,7 +135,7 @@ async function replay(
         await ui.submit();
         expect(ui.contents()).toContain(t.warning);
         expect(ui.button(t.confirm)).toBeDefined();
-        expect(ui.child(CollaborationLists)).toBeUndefined();
+        expect(ui.tags("form")).toHaveLength(0);
         if (mode === "create")
           expect(ui.child(ReassignmentProposal)?.patch).toEqual(patch);
         if (mode === "accept") expect(ui.contents()).not.toContain(token);
@@ -150,7 +143,7 @@ async function replay(
         break;
       case "back":
         await ui.press(t.back);
-        expect(ui.field(t.choose).value).toBe(mode);
+        expect(ui.tags("form")).toHaveLength(1);
         expect(write).not.toHaveBeenCalled();
         break;
       case "confirm":
@@ -178,20 +171,18 @@ async function replay(
               : t.conflict,
         ]);
         expect(ui.button(t.retry)).toBeUndefined();
-        expect(ui.child(CollaborationLists)).toBeDefined();
+        expect(ui.tags("form")).toHaveLength(1);
         break;
       }
       case "success":
         await act(async () => submission.resolve(success()));
         expect(ui.notice()).toEqual([accepted]);
-        if (mode === "create") expect(ui.contents()).toContain(requestId);
+        if (mode === "create") expect(ui.contents()).not.toContain(requestId);
         break;
       case "clear":
         await ui.press(t.close);
-        expect(ui.notice()).toEqual([]);
-        expect(ui.child(CollaborationLists)).toBeDefined();
+        expect(onClose).toHaveBeenCalledOnce();
         expect(ui.contents()).not.toContain(requestId);
-        expect(ui.tags("input").every((x) => x.value === "")).toBe(true);
         break;
       case "unsafe":
       case "uncertain":

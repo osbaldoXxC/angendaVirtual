@@ -1,3 +1,4 @@
+import { teamAlias } from "./team-directory.js";
 import type { PrismaClient } from "@prisma/client";
 import { z } from "zod";
 import { authenticateAccessToken } from "./session-tokens.js";
@@ -26,12 +27,16 @@ export async function listOwnAssistantLinks(
         id: string;
         owner_id: string;
         assistant_id: string;
+        username: string | null;
+        thumbnail: Uint8Array | null;
         revision: number;
       }>
     >`
-      SELECT id, owner_id, assistant_id, revision FROM owner_assistant_links
+      SELECT l.id, l.owner_id, l.assistant_id, l.revision, p.username,p.thumbnail
+      FROM owner_assistant_links l
+      LEFT JOIN user_profiles p ON p.user_id=CASE WHEN l.owner_id=${actor.userId}::uuid THEN l.assistant_id ELSE l.owner_id END
       WHERE status = 'ACTIVE' AND (owner_id = ${actor.userId}::uuid OR assistant_id = ${actor.userId}::uuid)
-        AND id > ${parsed.data}::uuid ORDER BY id LIMIT ${pageSize + 1} FOR SHARE
+        AND l.id > ${parsed.data}::uuid ORDER BY l.id LIMIT ${pageSize + 1} FOR SHARE OF l
     `;
     const current = await authenticateAccessToken(tx, accessToken, clock);
     if (!current || current.sessionId !== actor.sessionId)
@@ -43,6 +48,14 @@ export async function listOwnAssistantLinks(
         id: row.id,
         ownerId: row.owner_id,
         assistantId: row.assistant_id,
+        alias: teamAlias(
+          row.owner_id,
+          row.owner_id === actor.userId ? row.assistant_id : row.owner_id,
+          row.username,
+        ),
+        ...(row.thumbnail
+          ? { thumbnail: Buffer.from(row.thumbnail).toString("base64") }
+          : {}),
         revision: row.revision,
         role: row.owner_id === actor.userId ? "OWNER" : "ASSISTANT",
       })),
@@ -51,7 +64,15 @@ export async function listOwnAssistantLinks(
   });
 }
 
+function proposalAlias(owner: string, patch: unknown) {
+  const id = (patch as { reassignment?: { targetAssigneeId?: unknown } } | null)
+    ?.reassignment?.targetAssigneeId;
+  return typeof id === "string" && uuid.safeParse(id).success
+    ? teamAlias(owner, id)
+    : undefined;
+}
 type RequestRow = {
+  username: string | null;
   id: string;
   owner_id: string;
   requester_id: string;
@@ -67,6 +88,9 @@ type RequestRow = {
   current_reason: string;
   current_place: string;
   current_version: number;
+  current_starts_at: Date;
+  current_ends_at: Date | null;
+  current_time_zone: string;
 };
 
 /** Owner history is retained; requesters require the same current link and a shared, undeleted appointment. */
@@ -90,12 +114,14 @@ export async function queryOwnChangeRequests(
     const target = query.kind === "detail" ? parsed.data : null;
     const cursor = query.kind === "list" ? parsed.data : first;
     const rows = await tx.$queryRaw<RequestRow[]>`
-      SELECT r.id, r.owner_id, r.requester_id, r.appointment_id, r.base_version, r.status,
+      SELECT p.username, r.id, r.owner_id, r.requester_id, r.appointment_id, r.base_version, r.status,
         r.created_at, r.expires_at, r.resolved_at, r.patch, r.reason,
-        a.title AS current_title, a.reason AS current_reason, a.place AS current_place, a.version AS current_version
+        a.title AS current_title, a.reason AS current_reason, a.place AS current_place, a.version AS current_version, a.starts_at AS current_starts_at, a.ends_at AS current_ends_at, a.time_zone AS current_time_zone
       FROM appointment_change_requests r
       JOIN timed_appointments a ON a.id = r.appointment_id AND a.owner_id = r.owner_id
       JOIN owner_assistant_links l ON l.owner_id = r.owner_id AND l.assistant_id = r.requester_id
+      LEFT JOIN user_profiles p ON l.status='ACTIVE' AND l.revision=r.link_revision
+        AND p.user_id=CASE WHEN r.owner_id=${actor.userId}::uuid THEN r.requester_id ELSE r.owner_id END
       WHERE (r.owner_id = ${actor.userId}::uuid OR
         (r.requester_id = ${actor.userId}::uuid AND l.status = 'ACTIVE' AND l.revision = r.link_revision
           AND a.visibility = 'SHARED' AND agenda_viewer_allowed(a.viewer_links, a.owner_id, ${actor.userId}::uuid) AND a.deleted_at IS NULL))
@@ -116,6 +142,12 @@ export async function queryOwnChangeRequests(
       requesterId: row.requester_id,
       role: row.owner_id === actor.userId ? "OWNER" : "REQUESTER",
       appointmentId: row.appointment_id,
+      appointmentTitle: row.current_title,
+      alias: teamAlias(
+        row.owner_id,
+        row.owner_id === actor.userId ? row.requester_id : row.owner_id,
+        row.username,
+      ),
       baseVersion: row.base_version,
       status:
         row.status === "PENDING" && row.expires_at <= now
@@ -127,12 +159,16 @@ export async function queryOwnChangeRequests(
       ...(query.kind === "detail"
         ? {
             patch: row.patch,
+            targetAlias: proposalAlias(row.owner_id, row.patch),
             reason: row.reason,
             current: {
               title: row.current_title,
               reason: row.current_reason,
               place: row.current_place,
               version: row.current_version,
+              startsAt: row.current_starts_at,
+              endsAt: row.current_ends_at,
+              timeZone: row.current_time_zone,
             },
             versionMatches: row.current_version === row.base_version,
           }

@@ -1,3 +1,4 @@
+import { LoadingSkeleton } from "./LoadingSkeleton";
 import { useEffect, useRef, useState } from "react";
 import { getWithSession, post } from "./http";
 import type { Locale } from "./messages";
@@ -202,6 +203,7 @@ export function AssignmentReminderConfirmations({
           ? "Recordatorios para nuevos responsables"
           : "Reminders for new assignees"}
       </h4>
+      {busy && !pending && <LoadingSkeleton shape="list" locale={locale} />}
       <p>
         {es
           ? "Confirma por separado si se usarán sus preferencias generales y los intervalos adicionales. No activa envíos."

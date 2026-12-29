@@ -1,3 +1,4 @@
+import { LoadingSkeleton } from "./LoadingSkeleton";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { AppointmentDetailDialog } from "./AppointmentDetailDialog";
 import {
@@ -179,6 +180,7 @@ export function ReminderDialog({
                     : "alert"
                 }
               >
+                {state === "loading" && <LoadingSkeleton shape="detail" />}
                 {messages[state]}
               </p>
             )}

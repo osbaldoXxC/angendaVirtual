@@ -1,6 +1,7 @@
 import { act } from "react";
 import { it, expect, vi } from "vitest";
 import { mount } from "./coverage-web-controls";
+import { AppointmentSchedule } from "../src/AppointmentSchedule";
 import { DelegatedCreate } from "../src/DelegatedCreate";
 import { CreateCategorySelector } from "../src/CreateCategorySelector";
 import { CustomModalitySelector } from "../src/CustomModalitySelector";
@@ -24,8 +25,7 @@ const labels = {
   title: ["Título", "Title"],
   reason: ["Motivo", "Reason"],
   place: ["Lugar", "Place"],
-  timeZone: ["Zona IANA", "IANA time zone"],
-  startsAt: ["Inicio con desplazamiento", "Start with offset"],
+  timeZone: ["Zona horaria", "Time zone"],
 };
 const endsAt = "2030-03-01T10:00:00-06:00";
 async function replay(
@@ -62,15 +62,24 @@ async function replay(
         expect(ui.button(create)).toBeDefined();
         break;
       case "fill":
-        for (const [k, v] of Object.entries(values))
+        for (const [k, v] of Object.entries(values)) {
+          if (k === "startsAt") continue;
           await ui.change(
             labels[k as keyof typeof labels][es ? 0 : 1],
             omit === k ? "" : v,
           );
+        }
+        await act(async () =>
+          ui.child(AppointmentSchedule)!.change({
+            day: "2030-03-01",
+            from: omit === "startsAt" ? "" : "09:00",
+            until: es && omit !== "startsAt" ? "10:00" : "",
+            endDay: "",
+          }),
+        );
         await ui.change(es ? "Modalidad" : "Modality", mode);
         await ui.change(es ? "Prioridad" : "Priority", "URGENT");
         if (es) {
-          await ui.change("Fin con desplazamiento", endsAt);
           await act(async () =>
             ui.child(CreateCategorySelector)!.onChange([category]),
           );
@@ -103,18 +112,40 @@ async function replay(
       case "send":
         write.mockReturnValueOnce(submission.promise);
         await ui.press(create);
-        expect(write).toHaveBeenCalledExactlyOnceWith(base, {
-          requestKey: expect.stringMatching(/^[a-f0-9-]{36}$/),
-          ...values,
-          modality: mode,
-          priority: "URGENT",
-          ...(es ? { endsAt, categoryIds: [category] } : {}),
-          ...(mode === "CUSTOM" ? { customModalityId: custom } : {}),
-          ...(mode === "IN_PERSON" ? { address: "Calle 1" } : {}),
-          meetingLink:
-            mode === "VIRTUAL" && !omit ? "https://example.test/a" : null,
-          phoneNumber: mode === "PHONE" && !omit ? "1234" : null,
-        });
+        expect(write).toHaveBeenCalledExactlyOnceWith(
+          omit === "startsAt"
+            ? "/api/v1/appointments/delegated-civil/" + ownerId
+            : base,
+          {
+            requestKey: expect.stringMatching(/^[a-f0-9-]{36}$/),
+            ...Object.fromEntries(
+              Object.entries(values).filter(
+                ([key]) =>
+                  omit !== "startsAt" ||
+                  !["timeZone", "startsAt"].includes(key),
+              ),
+            ),
+            ...(omit === "place" ? { place: "" } : {}),
+            ...(omit === "startsAt"
+              ? { type: "DATE_ONLY", startDate: "2030-03-01" }
+              : {}),
+            modality: mode,
+            priority: "URGENT",
+            ...(es
+              ? {
+                  ...(omit === "startsAt" ? {} : { endsAt }),
+                  categoryIds: [category],
+                }
+              : {}),
+            ...(mode === "CUSTOM" ? { customModalityId: custom } : {}),
+            ...(mode === "IN_PERSON" && omit !== "address"
+              ? { address: "Calle 1" }
+              : {}),
+            meetingLink:
+              mode === "VIRTUAL" && !omit ? "https://example.test/a" : null,
+            phoneNumber: mode === "PHONE" && !omit ? "1234" : null,
+          },
+        );
         expect(ui.button(open)?.disabled).toBe(true);
         break;
       case "expired":
@@ -205,7 +236,9 @@ for (const es of [true, false]) {
     it(lang + mode, () => replay("Saved", es, mode));
   for (const mode of ["PHONE", "VIRTUAL"])
     it(lang + "empty " + mode, () => replay("Saved", es, mode, "contact"));
-  for (const omit of [...Object.keys(values), "custom", "address"])
+  for (const omit of ["place", "startsAt", "address"])
+    it(lang + "optional " + omit, () => replay("Saved", es, "IN_PERSON", omit));
+  for (const omit of ["title", "reason", "timeZone", "custom"])
     it(lang + "missing " + omit, () =>
       replay("Invalid", es, omit === "custom" ? "CUSTOM" : "IN_PERSON", omit),
     );

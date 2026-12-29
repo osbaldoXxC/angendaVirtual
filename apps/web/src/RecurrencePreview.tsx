@@ -1,3 +1,4 @@
+import { LoadingSkeleton } from "./LoadingSkeleton";
 import { useEffect, useRef, useState } from "react";
 import { post, postReadWithSession } from "./http";
 import type { Locale } from "./messages";
@@ -202,6 +203,7 @@ export function RecurrencePreview({
   return (
     <section>
       <h3>{es ? "Vista previa de recurrencia" : "Recurrence preview"}</h3>
+      {busy && <LoadingSkeleton shape="list" locale={locale} />}
       <p>
         {es
           ? "Solo calcula fechas; todavía no crea una serie ni citas."

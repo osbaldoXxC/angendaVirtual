@@ -11,7 +11,7 @@ from .semantic_catalog import load_catalog
 from .text_turn import _interpret, main
 
 
-def load_predictor(root, evidence, *, int8=False):
+def load_predictor(root, evidence, *, int8=False, _clock_creation_raw=None):
     from .crf_inference import with_crf_entities
 
     if not re.fullmatch(r"subword-[0-9a-f]{16}", evidence["directory"]):
@@ -52,6 +52,15 @@ def load_predictor(root, evidence, *, int8=False):
         raise ValueError("Invalid CRF location")
     raw = entity_path.read_bytes()
     check(digest(raw), evidence["crf_sha256"])
+    if _clock_creation_raw is not None:
+        from .clock_turn import CRF_SHA
+        from .integral_turn import components
+        from .context_entities import SHORT_TITLES
+        if not int8 or not isinstance(_clock_creation_raw, bytes) or profile != SHORT_TITLES:
+            raise ValueError("Invalid clock creation decoder")
+        check(digest(_clock_creation_raw), CRF_SHA)
+        for key, value in components()["creation"].items():
+            check(evidence[key], value)
     tags = {"O": 0}
     for label in sorted(load_catalog()["entities"]):
         for prefix in ("B-", "I-"):
@@ -77,6 +86,9 @@ def load_predictor(root, evidence, *, int8=False):
                   "confidence": confidence, "entities": []}
         if intent == "OUT_OF_SCOPE":
             return result
+        if _clock_creation_raw is not None and intent == "CREATE_EVENT":
+            result = dict(status=result["status"], intent=intent, entities=[])
+            return with_crf_entities(text, result, _clock_creation_raw, tags, profile=profile)
         return with_crf_entities(text, result, raw, tags, profile=profile)
 
     return directory, predict

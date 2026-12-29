@@ -1,3 +1,4 @@
+import { LoadingSkeleton } from "./LoadingSkeleton";
 import { useEffect, useRef, useState } from "react";
 import { appointmentIconLabel } from "./AppointmentIcon";
 import { CreateCategorySelector } from "./CreateCategorySelector";
@@ -164,9 +165,7 @@ export function CivilEdit({
       !globalThis.crypto?.randomUUID ||
       !draft.title.trim() ||
       !draft.reason.trim() ||
-      !draft.place.trim() ||
-      (draft.modality === "CUSTOM" && !draft.customModalityId) ||
-      (draft.modality === "IN_PERSON" && !draft.address.trim())
+      (draft.modality === "CUSTOM" && !draft.customModalityId)
     ) {
       setMessage(es ? "Revisa los datos." : "Check the details.");
       return;
@@ -207,6 +206,7 @@ export function CivilEdit({
       >
         {appointmentIconLabel("edit", es ? "Editar datos" : "Edit details")}
       </button>
+      {busy && !pending && <LoadingSkeleton shape="detail" locale={locale} />}
       {message && <p role="status">{message}</p>}
       {draft && (
         <fieldset disabled={busy || !!pending}>

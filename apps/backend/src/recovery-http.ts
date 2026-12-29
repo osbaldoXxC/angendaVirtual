@@ -57,6 +57,9 @@ export type RecoveryHttpDependencies = {
   clock: () => Date;
   channel: AuthHttpChannel;
   reauth?: ReturnType<typeof createRecoveryReauthService>;
+  emailReset?: ReturnType<
+    typeof import("./email-password-reset.js").createEmailPasswordReset
+  >;
   passwordRecovery?: ReturnType<typeof createPasswordRecoveryService>;
 };
 
@@ -117,9 +120,73 @@ export function createRecoveryRouter({
   channel,
   reauth,
   passwordRecovery,
+  emailReset,
 }: RecoveryHttpDependencies) {
   const router = Router({ caseSensitive: true, strict: true });
   const webOrigin = getAuthWebOrigin(channel);
+
+  if (emailReset) {
+    const email = z
+      .string()
+      .refine((value) => parseRegistrationEmail(value) !== null);
+    const start = z.strictObject({ email });
+    const confirm = passwordRecoveryInput.extend({
+      code: verifyInput.shape.code,
+    });
+    for (const action of ["start", "confirm"] as const) {
+      router
+        .route("/password/reset/" + action)
+        .options(handleAuthPreflight(webOrigin, "POST"))
+        .post(
+          protectAuthRequest(webOrigin, "POST"),
+          readAuthJson,
+          async (request, response) => {
+            const ip = request.socket.remoteAddress;
+            if (!ip || !isIP(ip)) {
+              response.status(503).end();
+              return;
+            }
+            try {
+              if (action === "start") {
+                const input = start.safeParse(request.body);
+                if (!input.success) {
+                  response.status(400).end();
+                  return;
+                }
+                await emailReset.start(input.data.email, ip);
+                response.status(202).end();
+                return;
+              }
+              const input = confirm.safeParse(request.body);
+              if (!input.success) {
+                response.status(400).end();
+                return;
+              }
+              const { email, code, password } = input.data;
+              const result = await emailReset.confirm(
+                email,
+                ip,
+                code,
+                password,
+              );
+              response
+                .status(
+                  result === "changed"
+                    ? 204
+                    : result === "compromised"
+                      ? 422
+                      : result === "unavailable"
+                        ? 503
+                        : 403,
+                )
+                .end();
+            } catch {
+              response.status(503).end();
+            }
+          },
+        );
+    }
+  }
 
   if (passwordRecovery) {
     router

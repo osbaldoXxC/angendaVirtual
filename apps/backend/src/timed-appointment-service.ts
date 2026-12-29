@@ -20,7 +20,7 @@ export const timedAppointmentInputSchema = z.strictObject({
   requestKey: z.uuid(),
   title: nonempty,
   reason: nonempty,
-  place: nonempty,
+  place: z.string().trim().max(4096).default(""),
   address: nonempty.optional(),
   modality: z
     .enum(["IN_PERSON", "VIRTUAL", "PHONE", "CUSTOM"])
@@ -114,7 +114,6 @@ export async function createOwnedTimedAppointment(
     (input.modality === "CUSTOM") !== !!input.customModalityId ||
     (!!input.meetingLink && input.modality !== "VIRTUAL") ||
     (!!input.phoneNumber && input.modality !== "PHONE") ||
-    (input.modality === "IN_PERSON" && !input.address) ||
     !instantMatchesZone(input.startsAt, input.timeZone) ||
     (input.endsAt !== undefined &&
       (!instantMatchesZone(input.endsAt, input.timeZone) ||

@@ -1,3 +1,4 @@
+import { LoadingSkeleton } from "./LoadingSkeleton";
 import { useEffect, useRef, useState } from "react";
 import { getWithSession, post } from "./http";
 import type { Locale } from "./messages";
@@ -355,6 +356,7 @@ export function ChatHistory({
       </div>
       <div id="chat-recents" className="chat-recents">
         <h2>{es ? "Tus chats" : "Your chats"}</h2>
+        {history.loading && <LoadingSkeleton shape="list" />}
         {!history.loading && !history.list.length && (
           <p>
             {es
@@ -512,6 +514,7 @@ export function ChatTranscript({
     <>
       {history.loading && (
         <p role="status">
+          <LoadingSkeleton shape="chat" />
           {es ? "Cargando conversación…" : "Loading conversation…"}
         </p>
       )}

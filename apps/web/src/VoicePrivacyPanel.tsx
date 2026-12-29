@@ -58,6 +58,7 @@ export function VoicePrivacyPanel({
   locale,
   enabled,
   compact = false,
+  inCall = false,
   startOnEnable = false,
   busy,
   onChange,
@@ -68,6 +69,7 @@ export function VoicePrivacyPanel({
   locale: Locale;
   enabled: boolean;
   compact?: boolean;
+  inCall?: boolean;
   startOnEnable?: boolean;
   busy: boolean;
   onChange: (choice?: VoicePreferences) => void;
@@ -120,8 +122,8 @@ export function VoicePrivacyPanel({
             </button>
             <p>
               {locale === "es-MX"
-                ? "Ari lee las preguntas en español y activa el micrófono por turnos. Puedes colgar cuando quieras."
-                : "Ari asks questions in Spanish and listens between turns. You can hang up anytime."}
+                ? "Ari escucha durante la llamada, incluso mientras habla. Puedes interrumpirla, silenciar el micrófono o colgar."
+                : "Ari keeps listening while speaking. You can interrupt, mute the microphone or hang up."}
             </p>
           </div>
         )}
@@ -189,9 +191,11 @@ export function VoicePrivacyPanel({
             : "Start a call with Ari"}
         </button>
       )}
-      <button type="button" onClick={() => onChange()}>
-        {t.change}
-      </button>
+      {!inCall && (
+        <button type="button" onClick={() => onChange()}>
+          {t.change}
+        </button>
+      )}
       {state === "playing" && (
         <button type="button" onClick={() => control("pause")}>
           {t.pause}

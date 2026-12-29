@@ -1,6 +1,8 @@
 import { useEffect, useRef, useState } from "react";
 import { CreateCategorySelector } from "./CreateCategorySelector";
 import { CustomModalitySelector } from "./CustomModalitySelector";
+import { resolveTime, timeZones } from "./AppointmentEditor";
+import { AppointmentSchedule, type LocalSchedule } from "./AppointmentSchedule";
 import { post } from "./http";
 import type { Locale } from "./messages";
 export function DelegatedCreate({
@@ -24,9 +26,13 @@ export function DelegatedCreate({
     phoneNumber: "",
     modality: "IN_PERSON",
     priority: "NORMAL",
-    timeZone: "",
-    startsAt: "",
-    endsAt: "",
+    timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC",
+  });
+  const [schedule, setSchedule] = useState<LocalSchedule>({
+    day: "",
+    from: "",
+    until: "",
+    endDay: "",
   });
   const [categoryIds, setCategoryIds] = useState<string[]>([]);
   const [customModalityId, setCustomModalityId] = useState("");
@@ -51,7 +57,7 @@ export function DelegatedCreate({
     const turn = generation.current;
     try {
       const response = await post(
-        `/api/v1/appointments/delegated/${encodeURIComponent(ownerId)}`,
+        `/api/v1/appointments/${body.type === "DATE_ONLY" ? "delegated-civil" : "delegated"}/${encodeURIComponent(ownerId)}`,
         {
           ...body,
           ...(confirmation ? { overlapConfirmation: confirmation } : {}),
@@ -127,16 +133,42 @@ export function DelegatedCreate({
       !globalThis.crypto?.randomUUID ||
       !draft.title.trim() ||
       !draft.reason.trim() ||
-      !draft.place.trim() ||
       !draft.timeZone.trim() ||
-      !draft.startsAt.trim() ||
-      (draft.modality === "CUSTOM" && !customModalityId) ||
-      (draft.modality === "IN_PERSON" && !draft.address.trim())
+      !schedule.day ||
+      (draft.modality === "CUSTOM" && !customModalityId)
     ) {
       setMessage(
         es
           ? "Completa los campos requeridos."
           : "Complete the required fields.",
+      );
+      return;
+    }
+    const instant = (day: string, time: string) =>
+      resolveTime(
+        day + "T" + time + (time.length === 5 ? ":00" : ""),
+        draft.timeZone,
+      );
+    const startsAt = schedule.from ? instant(schedule.day, schedule.from) : "";
+    const endsAt = schedule.until
+      ? instant(schedule.endDay || schedule.day, schedule.until)
+      : "";
+    if (
+      (schedule.from && !startsAt) ||
+      (schedule.until && (!schedule.from || !endsAt))
+    ) {
+      setMessage(
+        es
+          ? "Esa hora no existe o se repite en la zona elegida. Elige otra hora."
+          : "This time is missing or ambiguous in this time zone. Choose another time.",
+      );
+      return;
+    }
+    if (endsAt && Date.parse(endsAt) <= Date.parse(startsAt)) {
+      setMessage(
+        es
+          ? "El fin debe ser posterior al inicio."
+          : "The end must be after the start.",
       );
       return;
     }
@@ -154,9 +186,9 @@ export function DelegatedCreate({
       ...(draft.modality === "CUSTOM" ? { customModalityId } : {}),
       priority: draft.priority,
       ...(categoryIds.length ? { categoryIds } : {}),
-      timeZone: draft.timeZone,
-      startsAt: draft.startsAt,
-      ...(draft.endsAt.trim() ? { endsAt: draft.endsAt } : {}),
+      ...(startsAt
+        ? { timeZone: draft.timeZone, startsAt, ...(endsAt ? { endsAt } : {}) }
+        : { type: "DATE_ONLY", startDate: schedule.day }),
     };
     setPending(body);
     void send(body);
@@ -178,28 +210,24 @@ export function DelegatedCreate({
         <>
           <p>
             {es
-              ? "Se creará como compartida. Escribe horas con zona y desplazamiento explícitos, por ejemplo 2026-12-12T09:00:00-06:00 y America/Guatemala."
-              : "The appointment will be shared. Enter timestamps with an explicit offset and an IANA time zone."}
+              ? "El propietario y todos sus asistentes actuales y futuros podrán ver esta cita."
+              : "The owner and all current and future assistants will see this appointment."}
           </p>
           {message && <p role="status">{message}</p>}
           <fieldset disabled={busy || !!pending}>
+            {
+              <small>
+                {locale === "es-MX"
+                  ? "Solo necesitas título, motivo y fecha. Deja la hora de inicio vacía para guardar sin hora. El lugar y la dirección son opcionales."
+                  : "Only title, reason and date are required. Leave the start time blank for a date-only appointment. Location and address are optional."}
+              </small>
+            }
             {(
               [
                 ["title", es ? "Título" : "Title"],
                 ["reason", es ? "Motivo" : "Reason"],
                 ["place", es ? "Lugar" : "Place"],
                 ["address", es ? "Dirección" : "Address"],
-                ["timeZone", es ? "Zona IANA" : "IANA time zone"],
-                [
-                  "startsAt",
-                  es ? "Inicio con desplazamiento" : "Start with offset",
-                ],
-                [
-                  "endsAt",
-                  es
-                    ? "Fin con desplazamiento (opcional)"
-                    : "End with offset (optional)",
-                ],
               ] as const
             ).map(([key, label]) => (
               <label key={key}>
@@ -210,6 +238,27 @@ export function DelegatedCreate({
                 />
               </label>
             ))}
+            <label>
+              {es ? "Zona horaria" : "Time zone"}
+              <select
+                value={draft.timeZone}
+                onChange={(e) => update("timeZone", e.target.value)}
+              >
+                {Array.from(new Set([...timeZones, draft.timeZone])).map(
+                  (zone) => (
+                    <option key={zone} value={zone}>
+                      {zone.replaceAll("_", " ")}
+                    </option>
+                  ),
+                )}
+              </select>
+            </label>
+            <AppointmentSchedule
+              locale={locale}
+              value={schedule}
+              change={setSchedule}
+              removeEnd={false}
+            />
             <label>
               {es ? "Modalidad" : "Modality"}
               <select

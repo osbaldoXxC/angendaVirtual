@@ -504,7 +504,16 @@ export function createApprovalChallengeService(
                 deps.clock,
               ),
               committedAt = deps.clock();
+            const [appliedAppointment] = await tx.$queryRaw<
+              Array<{ starts_at: Date }>
+            >`
+              SELECT a.starts_at FROM timed_appointments a
+              JOIN appointment_change_requests r ON r.appointment_id = a.id AND r.owner_id = a.owner_id
+              WHERE r.id = ${requestId}::uuid AND r.owner_id = ${context.userId}::uuid
+            `;
             if (
+              !appliedAppointment ||
+              committedAt >= appliedAppointment.starts_at ||
               !finalActor ||
               finalActor.sessionId !== context.sessionId ||
               committedAt < challenge.issued_at ||

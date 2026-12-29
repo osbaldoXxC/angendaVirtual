@@ -1,3 +1,4 @@
+import { LoadingSkeleton } from "./LoadingSkeleton";
 import { CivilAppointments, type CivilPreset } from "./CivilAppointments";
 import { AppointmentSchedule, type LocalSchedule } from "./AppointmentSchedule";
 import { CreateCategorySelector } from "./CreateCategorySelector";
@@ -46,7 +47,7 @@ function editorInstant(value: string | null | undefined, timeZone: string) {
 }
 
 // Match both offsets on a daylight-saving transition. Never choose silently between two instants.
-function resolveTime(wall: string, zone: string) {
+export function resolveTime(wall: string, zone: string) {
   const time = Date.parse(wall + "Z");
   if (!Number.isFinite(time)) return "";
   const offsets = new Set<string>();
@@ -429,7 +430,9 @@ export function AppointmentEditor({
         setPending(null);
         setOutcome("success");
         setOverlapToken(null);
-        onChanged();
+        if (submission.path === "/api/v1/appointments/civil")
+          onCivilCreated?.();
+        else onChanged();
         return;
       }
       if (response.status === 409) {
@@ -489,7 +492,7 @@ export function AppointmentEditor({
     if (
       (mode === "create" || mode === "edit") &&
       ((schedule.from && !draft.startsAt) ||
-        (!removeEnd && schedule.until && !draft.endsAt))
+        (!removeEnd && schedule.until && (!schedule.from || !draft.endsAt)))
     ) {
       setOutcome("invalidTime");
       return;
@@ -502,11 +505,11 @@ export function AppointmentEditor({
       (mode === "create" || mode === "edit") &&
       (!draft.title.trim() ||
         !draft.reason.trim() ||
-        !draft.place.trim() ||
         !draft.timeZone.trim() ||
-        !draft.startsAt.trim() ||
+        (mode === "edit"
+          ? !draft.startsAt.trim()
+          : !schedule.day && !draft.startsAt.trim()) ||
         (draft.modality === "CUSTOM" && !customModalityId) ||
-        (draft.modality === "IN_PERSON" && !draft.address.trim()) ||
         (mode === "edit" &&
           appointment?.endsAt &&
           !removeEnd &&
@@ -518,7 +521,7 @@ export function AppointmentEditor({
     if (mode === "create" || mode === "edit") {
       const { startsAt, endsAt, timeZone } = draft;
       if (
-        !matchesZone(startsAt, timeZone) ||
+        (startsAt && !matchesZone(startsAt, timeZone)) ||
         (endsAt && !matchesZone(endsAt, timeZone))
       ) {
         setOutcome("invalidTime");
@@ -587,7 +590,9 @@ export function AppointmentEditor({
     } else if (mode === "create") {
       submission = {
         action: "create",
-        path: "/api/v1/appointments/",
+        path: draft.startsAt
+          ? "/api/v1/appointments/"
+          : "/api/v1/appointments/civil",
         body: {
           requestKey,
           calendarId,
@@ -608,9 +613,13 @@ export function AppointmentEditor({
           ...(draft.modality === "CUSTOM" ? { customModalityId } : {}),
           priority: draft.priority,
           visibility: draft.visibility,
-          timeZone: draft.timeZone,
-          startsAt: draft.startsAt,
-          ...(draft.endsAt ? { endsAt: draft.endsAt } : {}),
+          ...(draft.startsAt
+            ? {
+                timeZone: draft.timeZone,
+                startsAt: draft.startsAt,
+                ...(draft.endsAt ? { endsAt: draft.endsAt } : {}),
+              }
+            : { type: "DATE_ONLY", startDate: schedule.day }),
         },
       };
     } else return;
@@ -643,6 +652,7 @@ export function AppointmentEditor({
         </h2>
         <p>{es ? "Mi agenda" : "My agenda"}</p>
       </header>
+      {busy && !pending && <LoadingSkeleton shape="detail" locale={locale} />}
       {civil && (
         <div className="av-tools av-civil av-civil-editor">
           <CivilAppointments
@@ -747,6 +757,13 @@ export function AppointmentEditor({
                   disabled={Boolean(pending) || busy}
                 >
                   <div className="appointment-form__section av-essentials">
+                    {mode === "create" && (
+                      <small>
+                        {locale === "es-MX"
+                          ? "Solo necesitas título, motivo y fecha. Deja la hora de inicio vacía para guardar sin hora. El lugar y la dirección son opcionales."
+                          : "Only title, reason and date are required. Leave the start time blank for a date-only appointment. Location and address are optional."}
+                      </small>
+                    )}
                     <label>
                       {t.title}
                       <input
@@ -845,7 +862,6 @@ export function AppointmentEditor({
                     <label>
                       {t.place}
                       <input
-                        required
                         value={draft.place}
                         onChange={(e) => update("place", e.target.value)}
                       />
@@ -912,7 +928,6 @@ export function AppointmentEditor({
                     <label>
                       {t.address}
                       <input
-                        required={draft.modality === "IN_PERSON"}
                         value={draft.address}
                         onChange={(e) => update("address", e.target.value)}
                       />

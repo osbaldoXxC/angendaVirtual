@@ -97,7 +97,7 @@
   box-shadow: none;
   background: transparent;
   gap: 20px;
-  font-size: 16px;
+  font-size: 1.0625rem;
 }
 .assistant-conversation .assistant-heading h2 {
   font-size: 1.6rem;
@@ -430,7 +430,7 @@
 @media (max-width: 760px) {
   .av-assistant .auth-panel.assistant-conversation {
     min-height: calc(100dvh - 190px);
-    font-size: 14px;
+    font-size: 1rem;
   }
   .assistant-conversation .assistant-heading h2 {
     font-size: 1.25rem;
@@ -484,7 +484,7 @@
   border-radius: 10px;
 }
 .chat-recents h2 {
-  font-size: 13px;
+  font-size: 0.9375rem;
   letter-spacing: 0.02em;
   margin: 22px 10px 10px;
   color: var(--muted);
@@ -526,7 +526,7 @@
   padding: 10px 4px 10px 10px;
   display: grid;
   gap: 3px;
-  font-size: 14px;
+  font-size: 1rem;
 }
 .chat-item span {
   white-space: nowrap;
@@ -535,7 +535,7 @@
   font-weight: 550;
 }
 .chat-item time {
-  font-size: 12px;
+  font-size: 0.875rem;
   color: var(--muted);
 }
 .agenda-app .chat-more {
@@ -544,7 +544,7 @@
   width: 32px;
   min-height: 36px;
   text-align: center;
-  font-size: 12px;
+  font-size: 0.875rem;
 }
 .agenda-app .chat-more:hover,
 .agenda-app .chat-more[aria-expanded="true"],
@@ -582,7 +582,7 @@
   overflow-wrap: anywhere;
 }
 .chat-dialog h2 {
-  font-size: 20px;
+  font-size: 1.375rem;
 }
 .agenda-app .chat-dialog form {
   margin: 0;
@@ -633,7 +633,7 @@
   .agenda-app .chat-new {
     width: auto;
     min-height: 40px;
-    font-size: 13px;
+    font-size: 0.9375rem;
     padding: 6px 10px;
   }
   .chat-history[data-expanded="false"] .chat-recents {

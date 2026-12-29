@@ -1,3 +1,4 @@
+import { LoadingSkeleton } from "./LoadingSkeleton";
 import { SeriesProjection } from "./SeriesProjection";
 import { EditSeriesDraft } from "./EditSeriesDraft";
 import { useEffect, useRef, useState } from "react";
@@ -383,6 +384,9 @@ export function SavedSeriesDrafts({
       <h3>
         {es ? "Borradores de series (inactivos)" : "Series drafts (inactive)"}
       </h3>
+      {(busy || inspectionBusy) && (
+        <LoadingSkeleton shape="list" locale={locale} />
+      )}
       <p>
         {es
           ? "Son borradores guardados: no crean citas ni generan recordatorios."
@@ -429,7 +433,10 @@ export function SavedSeriesDrafts({
       )}
       {discardMessage && <p role="status">{discardMessage}</p>}
       {detailBusy && (
-        <p role="status">{es ? "Cargando detalle…" : "Loading details…"}</p>
+        <p role="status">
+          <LoadingSkeleton shape="detail" />
+          {es ? "Cargando detalle…" : "Loading details…"}
+        </p>
       )}
       {detailError && (
         <p role="alert">

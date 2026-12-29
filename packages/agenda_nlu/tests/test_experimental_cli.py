@@ -1,6 +1,7 @@
 import unittest
 from pathlib import Path
 from agenda_nlu.experimental_cli import preview_text, preview_ratified_transcript
+from agenda_nlu.scope_policy import REFUSAL
 from agenda_nlu.temporal_dialogue import TemporalScope
 from agenda_nlu.transcription_review import begin_transcript_review, edit_transcript, record_uncertainty_assessment
 
@@ -31,6 +32,27 @@ class ExperimentalCliTest(unittest.TestCase):
         self.assertEqual(batch.status, 'clarification_required')
         self.assertEqual(batch.steps[1].status, result.status)
         self.assertEqual(batch.steps[1].questions, result.questions)
+
+    def test_model_scope_rejection_without_an_agenda_rule_discards_the_batch(self):
+        external = 'sintetiza una novela'
+
+        def infer(path, text):
+            intent = 'OUT_OF_SCOPE' if text == external else 'QUERY_EVENTS'
+            return model(intent)(path, text)
+
+        for text in (external, f'Consulta mis citas hoy; {external}',
+                     f'{external}; consulta mis citas hoy'):
+            with self.subTest(text=text):
+                result = preview_text(text, MODEL, infer=infer)
+
+                self.assertEqual(result.status, 'unsupported')
+                self.assertEqual(result.questions, (REFUSAL,))
+                self.assertEqual(result.steps, ())
+                self.assertEqual(result.intents, ())
+
+        unverified = preview_text(external, MODEL, infer=model('QUERY_EVENTS'))
+        self.assertEqual(unverified.status, 'clarification_required')
+        self.assertEqual(unverified.intents, ())
 
     def test_scope_policy_and_explicit_rule_use_the_literal_refusal(self):
         def deny_inference(*args):

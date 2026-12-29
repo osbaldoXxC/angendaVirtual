@@ -3,8 +3,8 @@ export const assignmentMessages = {
     assign: "Asignar responsable",
     description:
       "El propietario puede elegirse o seleccionar un asistente con vínculo vigente. El servidor verificará si puede asignarse.",
-    id: "Identificador del responsable",
-    links: "Consultar asistentes vinculados",
+    id: "Responsable",
+    links: "Reintentar",
     selectSelf: "Elegirme a mí",
     more: "Cargar más",
     loading: "Consultando…",
@@ -15,7 +15,7 @@ export const assignmentMessages = {
     warning: "¿Asignar este responsable a la cita?",
     back: "Volver",
     close: "Cerrar",
-    invalid: "Revisa el identificador.",
+    invalid: "Elige un responsable.",
     unavailable:
       "No se pudo confirmar la asignación. La cita, el vínculo o el servicio pueden no estar disponibles.",
     conflict:
@@ -31,8 +31,8 @@ export const assignmentMessages = {
     assign: "Assign a responsible person",
     description:
       "The owner can choose themselves or a linked assistant. The server will check whether the person can be assigned.",
-    id: "Responsible person identifier",
-    links: "Load linked assistants",
+    id: "Responsible person",
+    links: "Retry",
     selectSelf: "Choose myself",
     more: "Load more",
     loading: "Loading…",
@@ -43,7 +43,7 @@ export const assignmentMessages = {
     warning: "Assign this person to the appointment?",
     back: "Back",
     close: "Close",
-    invalid: "Check the identifier.",
+    invalid: "Choose a responsible person.",
     unavailable:
       "The assignment could not be confirmed. The appointment, link, or service may be unavailable.",
     conflict:

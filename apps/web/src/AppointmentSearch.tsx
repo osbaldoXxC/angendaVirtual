@@ -1,3 +1,4 @@
+import { LoadingSkeleton } from "./LoadingSkeleton";
 import {
   validRecurrenceReference,
   type RecurrenceReference,
@@ -335,6 +336,7 @@ export function AppointmentSearch({
           {es ? "Buscar" : "Search"}
         </button>
       </fieldset>
+      {busy && <LoadingSkeleton shape="list" locale={locale} />}
       {loaded && !items.length && (
         <p>
           {cursor

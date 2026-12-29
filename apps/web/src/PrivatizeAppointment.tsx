@@ -1,3 +1,4 @@
+import { LoadingSkeleton } from "./LoadingSkeleton";
 import { useEffect, useRef, useState } from "react";
 import { getWithSession, post } from "./http";
 import { AppointmentPrivacyDialog } from "./AppointmentPrivacyDialog";
@@ -6,7 +7,7 @@ type Preview = {
   viewerLinks?: Record<string, number> | null;
   version: number;
   impactToken: string;
-  removedAssignments: { id: string; assigneeId: string }[];
+  removedAssignments: { id: string; assigneeId: string; alias?: string }[];
 };
 type Pending = {
   requestKey: string;
@@ -221,7 +222,10 @@ export function PrivatizeAppointment({
       onUnauthorized={onUnauthorized}
     >
       {status && (
-        <p role={status === "loading" ? "status" : "alert"}>{t[status]}</p>
+        <p role={status === "loading" ? "status" : "alert"}>
+          {status === "loading" && <LoadingSkeleton shape="detail" />}
+          {t[status]}
+        </p>
       )}
       {preview && !pending && (
         <div className="av-privacy-impact">
@@ -230,7 +234,10 @@ export function PrivatizeAppointment({
             <ul>
               {preview.removedAssignments.map((item) => (
                 <li key={item.id}>
-                  <code>{item.assigneeId}</code>
+                  <strong>
+                    {item.alias ??
+                      (locale === "es-MX" ? "Asistente" : "Assistant")}
+                  </strong>
                 </li>
               ))}
             </ul>
