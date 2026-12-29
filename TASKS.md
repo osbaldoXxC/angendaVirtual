@@ -1431,3 +1431,7 @@ Codex · feature/W02-integracion-ari · alcance de diagnóstico y corrección en
 Codex · feature/W02-integracion-ari · base 5340d09. Archivos permitidos: TASKS.md, apps/web/src/NluConversation.tsx y apps/web/tests/{assistant-chat.test.cjs,i02-coverage.test.tsx}. Verificar la sesión al iniciar la llamada usando la lectura autenticada existente. Cubrir recuperación, cancelación y denegación sin repetir configuraciones ni enviar audio antes de la validación. Sin cambios al sistema de autenticación ni a la duración de sesiones.
 
 2026-12-28 · Windows · AP411–416 y AP424–425 PARTIAL. Edge local, pista sintética, Vosk y AgendaNLU: 401 inducido al pulsar el botón reprodujo la salida inmediata. Tras la corrección, la renovación de acceso devolvió 204, hubo una configuración 200, respuesta a «hola» y retorno a escucha. Un 503 inducido dejó visible el reintento y la segunda conexión respondió. PASS en pnpm verify (8843 Vitest, 49 omitidas, 51/51 Node y Edge), pnpm format:check y pnpm --dir apps/web build. Sin micrófono físico ni CI remota.
+
+### W02 · Guía visual y promoción solicitada a main
+
+Codex · feature/W02-guia-main desde origin/develop cacb189. Integración de los dos arreglos de voz locales 5340d09 y abff6cc, con árbol comprobado contra develop local. Alcance documental en TASKS.md, README.md, docs/guia/README.md y docs/guia/capturas/*.png. Capturas de la web con datos de ejemplo en Edge. Revisar, verificar e integrar mediante PR a develop y de develop a main. Sin despliegue, credenciales, cambios de permisos ni ejecución de AWS.
