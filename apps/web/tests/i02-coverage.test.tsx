@@ -664,6 +664,49 @@ describe("I02 protected conversation transport", () => {
   const unavailable = { status: "unavailable" };
   const audio = new Blob([new Uint8Array(48)], { type: "audio/wav" });
 
+  it.each(["revoked", "changed", "offline", "closed", "denied"])(
+    "guards hands-free startup when the session is %s",
+    async (mode) => {
+      const send = vi.fn<typeof fetch>();
+      const transport = createHttpNluTransport({ voiceEnabled: true });
+      const voice = transport.voice!;
+      vi.stubGlobal("fetch", send);
+      if (mode === "revoked") {
+        send.mockResolvedValue(new Response(null, { status: 401 }));
+      } else if (mode === "offline") {
+        send.mockResolvedValueOnce(new Response(null, { status: 503 }));
+      } else {
+        send
+          .mockResolvedValueOnce(
+            Response.json({
+              currentSessionId: mode === "changed" ? ownerId : id,
+            }),
+          )
+          .mockResolvedValueOnce(new Response(null, { status: 401 }));
+      }
+      const opening = voice.configure(
+        { ...settings, handsFree: true },
+        signal,
+        id,
+      );
+      if (mode === "closed") transport.close();
+      await expect(opening).resolves.toEqual({
+        status:
+          mode === "offline" || mode === "closed"
+            ? "unavailable"
+            : "unauthorized",
+      });
+      expect(send.mock.calls.map(([url]) => url)).toEqual([
+        "/api/v1/auth/sessions",
+        ...(mode === "revoked" ? ["/api/v1/auth/refresh"] : []),
+        ...(mode === "denied" ? [root + "voice/configure"] : []),
+      ]);
+      await expect(voice.transcribe(audio, signal, 3)).resolves.toEqual(
+        unavailable,
+      );
+    },
+  );
+
   it("revokes a late configuration and never uploads audio after close", async () => {
     const pending = Promise.withResolvers<Response>();
     const send = vi

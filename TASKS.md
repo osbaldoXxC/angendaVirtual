@@ -1419,3 +1419,19 @@ Compatibilidad comprobada en la primera verificación. Se incluyen apps/backend/
 La comprobación de integridad de los datos de entrenamiento detectó conversión automática de LF a CRLF en Windows. Se incluye .gitattributes para preservar los bytes versionados de ml/artifacts/**/*.jsonl sin modificar los valores ni las huellas registradas. Se aplica el formato del repositorio a los cinco archivos importados que señaló Prettier.
 
 2026-12-28 · Windows · integración de 2983098 con 6fba799. PASS en pnpm verify (typecheck, lint, 8832 Vitest y 49 omitidas, 50/50 de Node y Edge), pnpm format:check, pnpm --dir apps/web build, T18 aislado (Edge con pista sintética, Vosk y AgendaNLU) y python -m unittest discover -s packages/agenda_nlu/tests con el entorno local de NLU y UTF-8 (578 casos, 8 omitidos, sin fallos). AP411–416 y AP424–425 PARTIAL. Sin micrófono físico, CI remota, publicación ni cobertura global nueva. Integración local autorizada, sin rebase ni cambios en main.
+
+### W02-UX · Interrupciones en llamada local (5180)
+
+Codex · feature/W02-integracion-ari · alcance de diagnóstico y corrección en TASKS.md, apps/web/vite.config.ts, apps/web/src/{NluConversation.tsx,ari-live-capture.ts}, apps/web/tests/{assistant-chat.test.cjs,fixtures/ari-call.cjs,ari-live-capture.test.ts}, apps/backend/src/ml-coordinator.ts y apps/backend/tests/coverage-backend-runtime.test.ts. Reproducir 503 con voz sintética, liberar turnos interrumpidos y comprobar recuperación. Sin cambios de HTTPS, permisos, contratos públicos ni persistencia de audio.
+
+2026-12-28 · Windows · base f4a6bde · AP411–416 y AP424–425 PARTIAL. Cambios finales solo en web, pruebas y esta ficha. La interrupción usa el mismo micrófono y un canal reautorizado, con cola PCM acotada y reintento únicamente de admisión antes de enviar audio. Se excluyen confirmaciones. Tras pérdida del canal se renueva el acceso para la frase siguiente. Reproducción inicial en Edge con audio sintético, Vosk, AgendaNLU y servidor local: 503 al interrumpir la interpretación. Después, PASS en interrupción, descarte de respuesta tardía, ruido sin respuesta hablada y recuperación tras revocación inducida. La frase coincidente con la revocación se pierde. PASS en pnpm verify (8838 Vitest, 49 omitidas, 51/51 Node y Edge), pnpm format:check y pnpm --dir apps/web build. Sin prueba física de micrófono ni CI remota para este ajuste.
+
+### W02-UX · Inicio de llamada tras vencer el acceso web
+
+Codex · feature/W02-integracion-ari · base 5340d09. Archivos permitidos: TASKS.md, apps/web/src/NluConversation.tsx y apps/web/tests/{assistant-chat.test.cjs,i02-coverage.test.tsx}. Verificar la sesión al iniciar la llamada usando la lectura autenticada existente. Cubrir recuperación, cancelación y denegación sin repetir configuraciones ni enviar audio antes de la validación. Sin cambios al sistema de autenticación ni a la duración de sesiones.
+
+2026-12-28 · Windows · AP411–416 y AP424–425 PARTIAL. Edge local, pista sintética, Vosk y AgendaNLU: 401 inducido al pulsar el botón reprodujo la salida inmediata. Tras la corrección, la renovación de acceso devolvió 204, hubo una configuración 200, respuesta a «hola» y retorno a escucha. Un 503 inducido dejó visible el reintento y la segunda conexión respondió. PASS en pnpm verify (8843 Vitest, 49 omitidas, 51/51 Node y Edge), pnpm format:check y pnpm --dir apps/web build. Sin micrófono físico ni CI remota.
+
+### W02 · Guía visual y promoción solicitada a main
+
+Codex · feature/W02-guia-main desde origin/develop cacb189. Integración de los dos arreglos de voz locales 5340d09 y abff6cc, con árbol comprobado contra develop local. Alcance documental en TASKS.md, README.md, docs/guia/README.md y docs/guia/capturas/*.png. Capturas de la web con datos de ejemplo en Edge. Revisar, verificar e integrar mediante PR a develop y de develop a main. Sin despliegue, credenciales, cambios de permisos ni ejecución de AWS.

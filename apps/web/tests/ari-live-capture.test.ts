@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { createLiveCapture } from "../src/ari-live-capture.js";
+import { createLiveCapture, streamDefaults } from "../src/ari-live-capture.js";
 import type { NluClickResult } from "../src/NluConversation.js";
 
 describe("Ari live capture", () => {
@@ -152,5 +152,106 @@ it.each(["state", "frame", "finish"])(
     );
     capture.frame(new Int16Array(1024));
     expect(await capture.finish()).toEqual({ status: "unauthorized" });
+  },
+);
+
+it("keeps the first samples until the replacement channel is authorized", async () => {
+  const access = Promise.withResolvers<number | undefined>();
+  const done = Promise.withResolvers<NluClickResult>();
+  const bodies: object[] = [];
+  const capture = createLiveCapture(
+    access.promise,
+    new AbortController().signal,
+    async (path, body) => {
+      bodies.push(body);
+      if (!path.endsWith("/frame")) return done.promise;
+      if ("action" in body && body.action === "finish")
+        done.resolve({ status: "review_required", text: "hola", revision: 3 });
+      return { status: "ready" };
+    },
+    vi.fn(),
+  );
+  const onset = Int16Array.from([1, -2]);
+  capture.frame(onset);
+  onset.fill(0);
+  const result = capture.finish();
+  expect(bodies).toEqual([]);
+  access.resolve(9);
+  expect(await result).toMatchObject({ text: "hola" });
+  expect(bodies).toEqual([
+    { revision: 9 },
+    { action: "state" },
+    { action: "frame", seq: 0, pcm: "AQD+/w==" },
+    { action: "finish", seq: 1 },
+  ]);
+});
+
+it.each([true, false])(
+  "discards audio on cancelled or denied renewal (cancel = %s)",
+  async (cancel) => {
+    const access = Promise.withResolvers<number | undefined>();
+    const controller = new AbortController();
+    const request = vi.fn();
+    const capture = createLiveCapture(
+      access.promise,
+      controller.signal,
+      request,
+      vi.fn(),
+    );
+    capture.frame(new Int16Array(1024));
+    const result = capture.finish();
+    if (cancel) controller.abort();
+    access.resolve(cancel ? 7 : undefined);
+    expect(await result).toBeUndefined();
+    expect(request).not.toHaveBeenCalled();
+  },
+);
+
+it("retries only the busy admission of an interruption before sending PCM", async () => {
+  const turns = new Set<string>();
+  const done = Promise.withResolvers<NluClickResult>();
+  const frames: number[] = [];
+  const capture = createLiveCapture(
+    Promise.resolve(2),
+    new AbortController().signal,
+    async (path, body) => {
+      if (!path.endsWith("/frame")) {
+        turns.add(path);
+        if (turns.size === 1) return { status: "unavailable" };
+        return done.promise;
+      }
+      if (turns.size === 1) return { status: "waiting" };
+      if ("seq" in body && "pcm" in body) frames.push(Number(body.seq));
+      if ("action" in body && body.action === "finish")
+        done.resolve({ status: "review_required" });
+      return { status: "ready" };
+    },
+    vi.fn(),
+  );
+  capture.frame(new Int16Array(1024));
+  expect(await capture.finish()).toMatchObject({ status: "review_required" });
+  expect(turns.size).toBe(2);
+  expect(frames).toEqual([0]);
+});
+
+it.each([undefined, "proposal"])(
+  "bounds admission attempts and never retries confirmation (%s)",
+  async (proposal) => {
+    let attempts = 0;
+    const capture = createLiveCapture(
+      Promise.resolve(2),
+      new AbortController().signal,
+      async (path) => {
+        if (path.endsWith("/frame")) return { status: "waiting" };
+        attempts++;
+        return { status: "unavailable" };
+      },
+      vi.fn(),
+      proposal,
+      { ...streamDefaults, admissionChecks: 2, pollMs: 1 },
+    );
+    capture.frame(new Int16Array(1024));
+    expect(await capture.finish()).toBeUndefined();
+    expect(attempts).toBe(proposal ? 1 : 2);
   },
 );

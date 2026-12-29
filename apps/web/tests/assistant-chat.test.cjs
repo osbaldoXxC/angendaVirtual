@@ -46,10 +46,23 @@ test("chat sends text, edits and only applies the reviewed proposal after explic
     const restaurant =
       "quiero una cita para mañana a las diez en un restaurante";
     let loads = 0;
+    let expiredAccess = false;
+    let renewals = 0;
     await page.route("**/*", (route) => {
       const request = route.request(),
         url = new URL(request.url());
       const endpoint = url.pathname;
+      if (expiredAccess && endpoint === "/api/v1/auth/refresh") {
+        renewals++;
+        expiredAccess = false;
+        return route.fulfill({ status: 204 });
+      }
+      if (
+        expiredAccess &&
+        (endpoint === "/api/v1/auth/sessions" ||
+          endpoint === "/api/v1/ml/voice/configure")
+      )
+        return route.fulfill({ status: 401 });
       if (endpoint === "/")
         return route.fulfill({
           contentType: "text/html",
@@ -659,7 +672,19 @@ test("chat sends text, edits and only applies the reviewed proposal after explic
         return stream;
       };
     });
+    // Access expired while the chat remained open. One click should renew
+    // the same session and reach the live call without a page navigation.
+    const beforeCall = voiceRequests.filter((p) =>
+      p.endsWith("/configure"),
+    ).length;
+    expiredAccess = true;
     await startCall.click();
+    await page.locator('[data-session="ACTIVE"]').waitFor();
+    assert.equal(renewals, 1);
+    assert.equal(
+      voiceRequests.filter((p) => p.endsWith("/configure")).length,
+      beforeCall + 1,
+    );
     await page.waitForFunction(
       () =>
         window.silentTrack?.readyState === "ended" &&
@@ -979,6 +1004,7 @@ test("T10: repeated failed, empty and uncertain captures stay silent and recover
 test("T10: when streaming fails, only the next utterance uses WAV without replay", async () => {
   const drive = require("./fixtures/ari-call.cjs");
   let starts = 0;
+  let channel = 0;
   let wav = 0;
   const messages = [];
   const query = "consulta mis citas de mañana";
@@ -986,7 +1012,7 @@ test("T10: when streaming fails, only the next utterance uses WAV without replay
   await drive({
     count: 2,
     recover: ["Falló el reconocimiento de voz. Sigo escuchando."],
-    configure: () => ({ status: "configured", revision: 1 }),
+    configure: () => ({ status: "configured", revision: ++channel }),
     streamEveryTurn: true,
     stream: (body) => {
       if ("revision" in body) {
@@ -1003,7 +1029,8 @@ test("T10: when streaming fails, only the next utterance uses WAV without replay
         });
       return { status: "ready", text: "consulta mi citas de mañana" };
     },
-    transcribe: () => {
+    transcribe: (_wav, revision) => {
+      assert.equal(revision, 2);
       wav++;
       return { status: "review_required", revision: 2, text: "Hola" };
     },
@@ -1022,5 +1049,52 @@ test("T10: when streaming fails, only the next utterance uses WAV without replay
   });
   assert.deepEqual(messages, ["Hola", query]);
   assert.equal(starts, 2);
+  assert.equal(channel, 2);
   assert.equal(wav, 1);
+});
+
+test("an interruption replaces the busy recognition channel and ignores the late reply", async () => {
+  const drive = require("./fixtures/ari-call.cjs");
+  const obsolete = Promise.withResolvers();
+  const revisions = [];
+  let channel = 0,
+    prepared = 0;
+  let pending;
+  await drive({
+    count: 1,
+    interruptFirst: true,
+    streamEveryTurn: true,
+    configure: ({ handsFree }) => {
+      assert.equal(handsFree, true);
+      return { status: "configured", revision: ++channel };
+    },
+    stream: (body) => {
+      if ("revision" in body) {
+        revisions.push(body.revision);
+        pending = Promise.withResolvers();
+        return pending.promise;
+      }
+      if (body.action === "finish")
+        pending.resolve({
+          status: "review_required",
+          text: "Hola",
+          revision: 2,
+        });
+      return { status: "ready" };
+    },
+    transcribe: () => assert.fail("must keep streaming"),
+    prepare: () => {
+      if (++prepared === 1) return obsolete.promise;
+      obsolete.resolve({
+        status: "clarification_required",
+        questions: ["Respuesta anterior"],
+      });
+      return {
+        status: "clarification_required",
+        questions: ["¿Qué deseas hacer con tu agenda?"],
+      };
+    },
+  });
+  assert.equal(prepared, 2);
+  assert.deepEqual(revisions, [1, 2]);
 });
