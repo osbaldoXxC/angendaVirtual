@@ -1,0 +1,198 @@
+{
+  "Invalid": [
+    [
+      "toInvalid",
+      "invalid"
+    ]
+  ],
+  "NoCalendar": [
+    [
+      "toNoCalendar",
+      "noCalendar"
+    ]
+  ],
+  "NoLink": [
+    [
+      "toNoLink",
+      "noLink"
+    ]
+  ],
+  "Duplicate": [
+    [
+      "toDuplicate",
+      "duplicate"
+    ]
+  ],
+  "Expired": [
+    [
+      "toExpired",
+      "expired"
+    ]
+  ],
+  "Revoked": [
+    [
+      "toRevoked",
+      "revoked"
+    ]
+  ],
+  "Denied": [
+    [
+      "toDenied",
+      "denied"
+    ]
+  ],
+  "Created": [
+    [
+      "toCreated",
+      "created"
+    ]
+  ],
+  "Retry": [
+    [
+      "toCreated",
+      "created"
+    ],
+    [
+      "toRetry",
+      "retry"
+    ]
+  ],
+  "Conflict": [
+    [
+      "toCreated",
+      "created"
+    ],
+    [
+      "toConflict",
+      "conflict"
+    ]
+  ],
+  "Missing": [
+    [
+      "toCreated",
+      "created"
+    ],
+    [
+      "toMissing",
+      "missing"
+    ]
+  ],
+  "Stale": [
+    [
+      "toCreated",
+      "created"
+    ],
+    [
+      "toStale",
+      "stale"
+    ]
+  ],
+  "Retired": [
+    [
+      "toCreated",
+      "created"
+    ],
+    [
+      "toRetired",
+      "retired"
+    ]
+  ],
+  "Unchanged": [
+    [
+      "toCreated",
+      "created"
+    ],
+    [
+      "toUnchanged",
+      "unchanged"
+    ]
+  ],
+  "DuplicateEdit": [
+    [
+      "toCreated",
+      "created"
+    ],
+    [
+      "toDuplicateEdit",
+      "duplicateEdit"
+    ]
+  ],
+  "Linked": [
+    [
+      "toCreated",
+      "created"
+    ],
+    [
+      "toLinked",
+      "linked"
+    ]
+  ],
+  "BusySeries": [
+    [
+      "toCreated",
+      "created"
+    ],
+    [
+      "toBusySeries",
+      "busySeries"
+    ]
+  ],
+  "List": [
+    [
+      "toCreated",
+      "created"
+    ],
+    [
+      "toList",
+      "list"
+    ]
+  ],
+  "Edited": [
+    [
+      "toCreated",
+      "created"
+    ],
+    [
+      "toEdited",
+      "edited"
+    ]
+  ],
+  "Removed": [
+    [
+      "toCreated",
+      "created"
+    ],
+    [
+      "toRemoved",
+      "removed"
+    ]
+  ],
+  "History": [
+    [
+      "toCreated",
+      "created"
+    ],
+    [
+      "toEdited",
+      "edited"
+    ],
+    [
+      "toHistory",
+      "history"
+    ]
+  ],
+  "Archived": [
+    [
+      "toCreated",
+      "created"
+    ],
+    [
+      "toRemoved",
+      "removed"
+    ],
+    [
+      "toArchived",
+      "archived"
+    ]
+  ]
+}

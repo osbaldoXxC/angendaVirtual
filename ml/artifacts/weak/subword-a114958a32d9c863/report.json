@@ -1,0 +1,88 @@
+{
+  "scope": "Weak validation and synthetic diagnostics only. No activation.",
+  "input_sha256": "670bb7b8ab7027ccdff9d651ced1648b091c5e4a5ee429e495f3d532b034d221",
+  "crf_directory": "curated-670bb7b8ab7027cc",
+  "crf_sha256": "e8c8151fa103502a7e3bf5b373c3b4e3d6f6c9a384eef9ba2fa122c23ecdae5b",
+  "torch": "2.15.0+cpu",
+  "training": {
+    "seed": 505,
+    "epochs": 20,
+    "selected_epoch": 20,
+    "features": 12490,
+    "temperature": 0.75,
+    "validation_nll": 0.3804854154586792,
+    "calibrated_validation_nll": 0.37965449690818787
+  },
+  "train_count": 1223,
+  "validation_count": 139,
+  "validation_frames": {
+    "intent_correct": 122,
+    "exact_entities": 103,
+    "exact_frames": 91,
+    "frame_accuracy": 0.6546762589928058,
+    "entity_micro_f1": 0.93
+  },
+  "false_refusals": 0,
+  "diagnostics": {
+    "correct": 22,
+    "samples": 56,
+    "correct_by_intent": {
+      "ACKNOWLEDGE_EVENT": 0,
+      "ADD_COMMENT": 0,
+      "APPROVE_CHANGE_REQUEST": 0,
+      "ASSIGN_EVENT": 1,
+      "CANCEL_EVENT": 1,
+      "CHECK_AVAILABILITY": 2,
+      "COMPLETE_EVENT": 0,
+      "CONFIRM_ACTION": 2,
+      "CREATE_EVENT": 2,
+      "DELETE_EVENT": 1,
+      "DELETE_OWN_COMMENT": 2,
+      "EDIT_OWN_COMMENT": 0,
+      "OUT_OF_SCOPE": 1,
+      "PROVIDE_INFORMATION": 1,
+      "QUERY_CHANGE_REQUESTS": 0,
+      "QUERY_EVENTS": 2,
+      "REASSIGN_EVENT": 0,
+      "REJECT_ACTION": 0,
+      "REJECT_CHANGE_REQUEST": 1,
+      "REMOVE_ASSIGNEE": 1,
+      "RESCHEDULE_EVENT": 0,
+      "RESTORE_EVENT": 0,
+      "SET_REMINDER": 2,
+      "SET_VISIBILITY": 1,
+      "SHARE_EVENT": 0,
+      "UPDATE_CHANGE_REQUEST": 0,
+      "UPDATE_EVENT": 1,
+      "WITHDRAW_CHANGE_REQUEST": 1
+    },
+    "rejection_cases": 12,
+    "neural_refusals": 10,
+    "guarded_refusals": 12
+  },
+  "probe_sha256": "3c0656075d3a664826efbc6d1fed1cb9d6009cb7f05f741daffee53367753537",
+  "exports": {
+    "intent.onnx": {
+      "bytes": 1399052,
+      "validation_examples": 139,
+      "changed_intents": 0,
+      "max_logit_error": 5.7220458984375e-06
+    },
+    "intent.int8.onnx": {
+      "bytes": 350663,
+      "validation_examples": 139,
+      "changed_intents": 0,
+      "max_logit_error": 0.03855419158935547
+    }
+  },
+  "artifacts": {
+    "intent.int8.onnx": "ea2c53dff6cc15b814844a21b243f207a3d0511fd8dbb8651955216ca81b30d2",
+    "intent.onnx": "f23daf2fd0e914c709b311e0f26744245b8c58dd049259accf560bc1bfc6f679",
+    "subwords.json": "559bb6dc2056997b1ff2c1a0f21724b6895f3eaf163c8dd39460aad47bc6c88e",
+    "subwords.npz": "b34b2037352ccf5e25895fcb0607aa80dd1f43a045722a161a0d0e9b4b48b40a"
+  },
+  "test_evaluated": false,
+  "holdout_evaluated": false,
+  "activated": false,
+  "directory": "subword-a114958a32d9c863"
+}

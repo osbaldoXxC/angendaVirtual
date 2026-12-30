@@ -1,0 +1,58 @@
+{
+  "Revoked": [
+    [
+      "load",
+      "online"
+    ],
+    [
+      "save",
+      "pending"
+    ],
+    [
+      "deny",
+      "revoked"
+    ]
+  ],
+  "Failed": [
+    [
+      "load",
+      "online"
+    ],
+    [
+      "save",
+      "pending"
+    ],
+    [
+      "reject",
+      "failed"
+    ]
+  ],
+  "Existing": [
+    [
+      "load",
+      "online"
+    ],
+    [
+      "save",
+      "pending"
+    ],
+    [
+      "recover",
+      "existing"
+    ]
+  ],
+  "Saved": [
+    [
+      "load",
+      "online"
+    ],
+    [
+      "save",
+      "pending"
+    ],
+    [
+      "validate",
+      "saved"
+    ]
+  ]
+}

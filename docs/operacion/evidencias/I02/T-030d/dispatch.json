@@ -1,0 +1,240 @@
+{
+  "Invalid": [
+    [
+      "toInvalid",
+      "invalid"
+    ]
+  ],
+  "Unauthorized": [
+    [
+      "toUnauthorized",
+      "unauthorized"
+    ]
+  ],
+  "Hidden": [
+    [
+      "toHidden",
+      "hidden"
+    ]
+  ],
+  "Saturated": [
+    [
+      "toSaturated",
+      "saturated"
+    ]
+  ],
+  "Failed": [
+    [
+      "toFailed",
+      "failed"
+    ]
+  ],
+  "Unavailable": [
+    [
+      "toUnavailable",
+      "unavailable"
+    ]
+  ],
+  "Admitted": [
+    [
+      "toAdmitted",
+      "admitted"
+    ]
+  ],
+  "Waiting": [
+    [
+      "toAdmitted",
+      "admitted"
+    ],
+    [
+      "toWaiting",
+      "waiting"
+    ]
+  ],
+  "Running": [
+    [
+      "toAdmitted",
+      "admitted"
+    ],
+    [
+      "toRunning",
+      "running"
+    ]
+  ],
+  "Cancelled": [
+    [
+      "toAdmitted",
+      "admitted"
+    ],
+    [
+      "toCancelled",
+      "cancelled"
+    ]
+  ],
+  "Pending": [
+    [
+      "toAdmitted",
+      "admitted"
+    ],
+    [
+      "toPending",
+      "pending"
+    ]
+  ],
+  "Refused": [
+    [
+      "toAdmitted",
+      "admitted"
+    ],
+    [
+      "toRefused",
+      "refused"
+    ]
+  ],
+  "Unknown": [
+    [
+      "toAdmitted",
+      "admitted"
+    ],
+    [
+      "toUnknown",
+      "unknown"
+    ]
+  ],
+  "Rated": [
+    [
+      "toAdmitted",
+      "admitted"
+    ],
+    [
+      "toRated",
+      "rated"
+    ]
+  ],
+  "BadRating": [
+    [
+      "toAdmitted",
+      "admitted"
+    ],
+    [
+      "toBadRating",
+      "badRating"
+    ]
+  ],
+  "Clicked": [
+    [
+      "toAdmitted",
+      "admitted"
+    ],
+    [
+      "toClicked",
+      "clicked"
+    ]
+  ],
+  "Configured": [
+    [
+      "toConfigured",
+      "configured"
+    ]
+  ],
+  "WrongType": [
+    [
+      "toConfigured",
+      "configured"
+    ],
+    [
+      "toWrongType",
+      "wrongType"
+    ]
+  ],
+  "TooShort": [
+    [
+      "toConfigured",
+      "configured"
+    ],
+    [
+      "toTooShort",
+      "tooShort"
+    ]
+  ],
+  "BadRevision": [
+    [
+      "toConfigured",
+      "configured"
+    ],
+    [
+      "toBadRevision",
+      "badRevision"
+    ]
+  ],
+  "Audio": [
+    [
+      "toConfigured",
+      "configured"
+    ],
+    [
+      "toAudio",
+      "audio"
+    ]
+  ],
+  "BadAudio": [
+    [
+      "toConfigured",
+      "configured"
+    ],
+    [
+      "toBadAudio",
+      "badAudio"
+    ]
+  ],
+  "Prepare": [
+    [
+      "toConfigured",
+      "configured"
+    ],
+    [
+      "toPrepare",
+      "prepare"
+    ]
+  ],
+  "Click": [
+    [
+      "toConfigured",
+      "configured"
+    ],
+    [
+      "toClick",
+      "click"
+    ]
+  ],
+  "Revoke": [
+    [
+      "toConfigured",
+      "configured"
+    ],
+    [
+      "toRevoke",
+      "revoke"
+    ]
+  ],
+  "InvalidRevoke": [
+    [
+      "toConfigured",
+      "configured"
+    ],
+    [
+      "toInvalidRevoke",
+      "invalidRevoke"
+    ]
+  ],
+  "Offline": [
+    [
+      "toConfigured",
+      "configured"
+    ],
+    [
+      "toOffline",
+      "offline"
+    ]
+  ]
+}

@@ -1,0 +1,106 @@
+{
+  "Invalid": [
+    [
+      "preflight",
+      "invalid"
+    ]
+  ],
+  "Rejected": [
+    [
+      "refuse",
+      "rejected"
+    ]
+  ],
+  "Late": [
+    [
+      "latePermission",
+      "late"
+    ]
+  ],
+  "Saved": [
+    [
+      "start",
+      "capturing"
+    ],
+    [
+      "feed",
+      "sound"
+    ],
+    [
+      "stop",
+      "saved"
+    ]
+  ],
+  "Elapsed": [
+    [
+      "start",
+      "capturing"
+    ],
+    [
+      "feed",
+      "sound"
+    ],
+    [
+      "timeout",
+      "elapsed"
+    ]
+  ],
+  "Full": [
+    [
+      "start",
+      "capturing"
+    ],
+    [
+      "limit",
+      "full"
+    ]
+  ],
+  "Aborted": [
+    [
+      "start",
+      "capturing"
+    ],
+    [
+      "feed",
+      "sound"
+    ],
+    [
+      "interrupt",
+      "aborted"
+    ]
+  ],
+  "Ended": [
+    [
+      "start",
+      "capturing"
+    ],
+    [
+      "feed",
+      "sound"
+    ],
+    [
+      "endTrack",
+      "ended"
+    ]
+  ],
+  "Corrupt": [
+    [
+      "start",
+      "capturing"
+    ],
+    [
+      "badSample",
+      "corrupt"
+    ]
+  ],
+  "Empty": [
+    [
+      "start",
+      "capturing"
+    ],
+    [
+      "silence",
+      "empty"
+    ]
+  ]
+}

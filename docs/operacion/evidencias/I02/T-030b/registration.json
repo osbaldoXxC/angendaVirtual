@@ -1,0 +1,68 @@
+{
+  "Left": [
+    [
+      "leave",
+      "left"
+    ]
+  ],
+  "Failed": [
+    [
+      "failRequest",
+      "failed"
+    ]
+  ],
+  "Resent": [
+    [
+      "requestCode",
+      "requested"
+    ],
+    [
+      "resend",
+      "resent"
+    ]
+  ],
+  "Unavailable": [
+    [
+      "requestCode",
+      "requested"
+    ],
+    [
+      "failResend",
+      "unavailable"
+    ]
+  ],
+  "Invalid": [
+    [
+      "requestCode",
+      "requested"
+    ],
+    [
+      "mismatch",
+      "invalid"
+    ]
+  ],
+  "Denied": [
+    [
+      "requestCode",
+      "requested"
+    ],
+    [
+      "rejectCode",
+      "denied"
+    ]
+  ],
+  "Login": [
+    [
+      "requestCode",
+      "requested"
+    ],
+    [
+      "acceptCode",
+      "done"
+    ],
+    [
+      "returnLogin",
+      "login"
+    ]
+  ]
+}

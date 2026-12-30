@@ -1,0 +1,200 @@
+{
+  "Unknown": [
+    [
+      "toUnknown",
+      "unknown"
+    ]
+  ],
+  "Selection": [
+    [
+      "toSelection",
+      "selection"
+    ]
+  ],
+  "InvalidSelection": [
+    [
+      "toInvalidSelection",
+      "invalidSelection"
+    ]
+  ],
+  "Issued": [
+    [
+      "toIssued",
+      "issued"
+    ]
+  ],
+  "List": [
+    [
+      "toIssued",
+      "issued"
+    ],
+    [
+      "toList",
+      "list"
+    ]
+  ],
+  "Failed": [
+    [
+      "toIssued",
+      "issued"
+    ],
+    [
+      "toFailed",
+      "failed"
+    ]
+  ],
+  "Lost": [
+    [
+      "toIssued",
+      "issued"
+    ],
+    [
+      "toLost",
+      "lost"
+    ]
+  ],
+  "Denied": [
+    [
+      "toIssued",
+      "issued"
+    ],
+    [
+      "toDenied",
+      "denied"
+    ]
+  ],
+  "Label": [
+    [
+      "toIssued",
+      "issued"
+    ],
+    [
+      "toLabel",
+      "label"
+    ]
+  ],
+  "InvalidLabel": [
+    [
+      "toIssued",
+      "issued"
+    ],
+    [
+      "toInvalidLabel",
+      "invalidLabel"
+    ]
+  ],
+  "Others": [
+    [
+      "toIssued",
+      "issued"
+    ],
+    [
+      "toOthers",
+      "others"
+    ]
+  ],
+  "Foreign": [
+    [
+      "toIssued",
+      "issued"
+    ],
+    [
+      "toForeign",
+      "foreign"
+    ]
+  ],
+  "Ambiguous": [
+    [
+      "toIssued",
+      "issued"
+    ],
+    [
+      "toAmbiguous",
+      "ambiguous"
+    ]
+  ],
+  "Revoked": [
+    [
+      "toIssued",
+      "issued"
+    ],
+    [
+      "toRevoked",
+      "revoked"
+    ]
+  ],
+  "Missing": [
+    [
+      "toIssued",
+      "issued"
+    ],
+    [
+      "toMissing",
+      "missing"
+    ]
+  ],
+  "Expired": [
+    [
+      "toIssued",
+      "issued"
+    ],
+    [
+      "toExpired",
+      "expired"
+    ]
+  ],
+  "BadRefresh": [
+    [
+      "toIssued",
+      "issued"
+    ],
+    [
+      "toBadRefresh",
+      "badRefresh"
+    ]
+  ],
+  "Self": [
+    [
+      "toIssued",
+      "issued"
+    ],
+    [
+      "toSelf",
+      "self"
+    ]
+  ],
+  "Logout": [
+    [
+      "toIssued",
+      "issued"
+    ],
+    [
+      "toLogout",
+      "logout"
+    ]
+  ],
+  "Rotation": [
+    [
+      "toIssued",
+      "issued"
+    ],
+    [
+      "toRotation",
+      "rotation"
+    ]
+  ],
+  "Replay": [
+    [
+      "toIssued",
+      "issued"
+    ],
+    [
+      "toRotation",
+      "rotation"
+    ],
+    [
+      "toReplay",
+      "replay"
+    ]
+  ]
+}

@@ -1,0 +1,19 @@
+{
+  "scope": "synthetic regression examples known to developers, not an independent evaluation",
+  "cases": 12,
+  "quoted_controls": 3,
+  "rule_refusals": 12,
+  "rule_false_refusals_on_titles": 0,
+  "baseline": {
+    "artifact": "curated-7cce87f1527a96d4",
+    "neural_refusals": 6,
+    "guarded_refusals": 12
+  },
+  "challenger": {
+    "artifact": "weighted-aa07bccd79c8124737ef",
+    "neural_refusals": 4,
+    "guarded_refusals": 12
+  },
+  "probe_sha256": "67a8a28a8fff6ac2761f541e5da2e7ff89ef538a07a317f0523c80b6a550642a",
+  "policy_sha256": "b87214e667b54806b16ea184c6e7efc1b9ffaceeb0c12a562357c55c9bb70ab1"
+}

@@ -1,0 +1,272 @@
+{
+  "Invalid": [
+    [
+      "toInvalid",
+      "invalid"
+    ]
+  ],
+  "Expired": [
+    [
+      "toExpired",
+      "expired"
+    ]
+  ],
+  "Revoked": [
+    [
+      "toRevoked",
+      "revoked"
+    ]
+  ],
+  "Inactive": [
+    [
+      "toInactive",
+      "inactive"
+    ]
+  ],
+  "Denied": [
+    [
+      "toDenied",
+      "denied"
+    ]
+  ],
+  "Missing": [
+    [
+      "toMissing",
+      "missing"
+    ]
+  ],
+  "LinkChanged": [
+    [
+      "toLinkChanged",
+      "linkChanged"
+    ]
+  ],
+  "Recorded": [
+    [
+      "toRecorded",
+      "recorded"
+    ]
+  ],
+  "Appended": [
+    [
+      "toRecorded",
+      "recorded"
+    ],
+    [
+      "toAppended",
+      "appended"
+    ]
+  ],
+  "List": [
+    [
+      "toRecorded",
+      "recorded"
+    ],
+    [
+      "toList",
+      "list"
+    ]
+  ],
+  "Read": [
+    [
+      "toRecorded",
+      "recorded"
+    ],
+    [
+      "toRead",
+      "read"
+    ]
+  ],
+  "Rename": [
+    [
+      "toRecorded",
+      "recorded"
+    ],
+    [
+      "toRename",
+      "rename"
+    ]
+  ],
+  "Stale": [
+    [
+      "toRecorded",
+      "recorded"
+    ],
+    [
+      "toStale",
+      "stale"
+    ]
+  ],
+  "Empty": [
+    [
+      "toRecorded",
+      "recorded"
+    ],
+    [
+      "toEmpty",
+      "empty"
+    ]
+  ],
+  "Purged": [
+    [
+      "toRecorded",
+      "recorded"
+    ],
+    [
+      "toPurged",
+      "purged"
+    ]
+  ],
+  "DeleteAll": [
+    [
+      "toRecorded",
+      "recorded"
+    ],
+    [
+      "toDeleteAll",
+      "deleteAll"
+    ]
+  ],
+  "DeleteOne": [
+    [
+      "toRecorded",
+      "recorded"
+    ],
+    [
+      "toDeleteOne",
+      "deleteOne"
+    ]
+  ],
+  "DeleteMessage": [
+    [
+      "toRecorded",
+      "recorded"
+    ],
+    [
+      "toDeleteMessage",
+      "deleteMessage"
+    ]
+  ],
+  "Rating": [
+    [
+      "toRecorded",
+      "recorded"
+    ],
+    [
+      "toRating",
+      "rating"
+    ]
+  ],
+  "Duplicate": [
+    [
+      "toRecorded",
+      "recorded"
+    ],
+    [
+      "toRating",
+      "rating"
+    ],
+    [
+      "toDuplicate",
+      "duplicate"
+    ]
+  ],
+  "Conflict": [
+    [
+      "toRecorded",
+      "recorded"
+    ],
+    [
+      "toRating",
+      "rating"
+    ],
+    [
+      "toConflict",
+      "conflict"
+    ]
+  ],
+  "Obsolete": [
+    [
+      "toRecorded",
+      "recorded"
+    ],
+    [
+      "toRating",
+      "rating"
+    ],
+    [
+      "toObsolete",
+      "obsolete"
+    ]
+  ],
+  "Future": [
+    [
+      "toRecorded",
+      "recorded"
+    ],
+    [
+      "toRating",
+      "rating"
+    ],
+    [
+      "toFuture",
+      "future"
+    ]
+  ],
+  "Lost": [
+    [
+      "toRecorded",
+      "recorded"
+    ],
+    [
+      "toRating",
+      "rating"
+    ],
+    [
+      "toLost",
+      "lost"
+    ]
+  ],
+  "StaleLink": [
+    [
+      "toRecorded",
+      "recorded"
+    ],
+    [
+      "toRating",
+      "rating"
+    ],
+    [
+      "toStaleLink",
+      "staleLink"
+    ]
+  ],
+  "Old": [
+    [
+      "toRecorded",
+      "recorded"
+    ],
+    [
+      "toRating",
+      "rating"
+    ],
+    [
+      "toOld",
+      "old"
+    ]
+  ],
+  "Removed": [
+    [
+      "toRecorded",
+      "recorded"
+    ],
+    [
+      "toRating",
+      "rating"
+    ],
+    [
+      "toRemoved",
+      "removed"
+    ]
+  ]
+}

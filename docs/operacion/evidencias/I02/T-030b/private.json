@@ -1,0 +1,44 @@
+{
+  "Invalid": [
+    [
+      "rejectConfig",
+      "invalid"
+    ]
+  ],
+  "Rejected": [
+    [
+      "rejectScope",
+      "rejected"
+    ]
+  ],
+  "Malformed": [
+    [
+      "invalidResponse",
+      "malformed"
+    ]
+  ],
+  "Denied": [
+    [
+      "deny",
+      "denied"
+    ]
+  ],
+  "Fresh": [
+    [
+      "retrieve",
+      "loaded"
+    ],
+    [
+      "revalidate",
+      "current"
+    ],
+    [
+      "clear",
+      "cleared"
+    ],
+    [
+      "reload",
+      "fresh"
+    ]
+  ]
+}

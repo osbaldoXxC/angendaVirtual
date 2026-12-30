@@ -1,0 +1,151 @@
+.personal-profile {
+  padding: clamp(1rem, 3vw, 2rem);
+  border: 1px solid var(--border);
+  border-radius: 1.1rem;
+  background: var(--surface);
+  color: var(--ink);
+}
+.personal-profile h2 {
+  margin: 0 0 0.5rem;
+}
+.personal-profile p {
+  max-width: 60ch;
+  line-height: 1.5;
+}
+.personal-profile form {
+  max-inline-size: 34rem;
+  display: grid;
+  gap: 0.7rem;
+  grid-template-columns: minmax(0, 1fr);
+}
+.profile-portrait,
+.profile-actions,
+.profile-actions button,
+.profile-name {
+  display: flex;
+  align-items: center;
+  gap: 0.65rem;
+  flex-wrap: wrap;
+}
+.profile-portrait {
+  gap: 1.25rem;
+  padding: 1rem 0 1.35rem;
+  border-bottom: 1px solid var(--border);
+  margin-bottom: 0.5rem;
+}
+.profile-portrait > div {
+  flex: 1 1 17rem;
+  min-width: 0;
+}
+.profile-portrait > img,
+.profile-portrait > span,
+.team-photo {
+  border-radius: 50%;
+  object-fit: cover;
+  flex: none;
+}
+.profile-portrait > span {
+  display: grid;
+  place-items: center;
+  width: 112px;
+  height: 112px;
+  font-size: 2.25rem;
+  font-weight: 700;
+  color: var(--accent);
+  background: color-mix(in srgb, currentColor 12%, var(--surface));
+}
+.personal-profile .profile-actions button {
+  width: auto;
+  max-width: 100%;
+  margin: 0;
+  justify-content: center;
+}
+.personal-profile small {
+  display: block;
+  line-height: 1.5;
+}
+.profile-portrait small {
+  margin-top: 0.6rem;
+}
+.personal-profile label {
+  font-weight: 600;
+}
+.personal-profile .profile-name {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: 0.5rem;
+  border: 1px solid var(--border);
+  border-radius: 0.65rem;
+  padding-inline: 0.9rem;
+}
+.profile-name:focus-within {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+.personal-profile .profile-name input {
+  background: transparent;
+  border: 0;
+  outline: 0;
+  box-shadow: none;
+  padding-inline: 0;
+  min-width: 0;
+  width: 100%;
+  margin: 0;
+  font: inherit;
+  color: inherit;
+}
+.personal-profile form > .profile-actions {
+  margin-top: 0.75rem;
+}
+.personal-profile [role="alert"] {
+  font-weight: 600;
+}
+.team-row .team-photo {
+  width: 48px;
+  height: 48px;
+}
+.team-row strong {
+  overflow-wrap: anywhere;
+}
+@media (max-width: 520px) {
+  .profile-portrait {
+    justify-content: center;
+    text-align: center;
+  }
+  .profile-actions {
+    justify-content: center;
+  }
+}
+
+@media (max-width: 550px) {
+  .av-configuration .av-subnav button:last-child:nth-child(odd) {
+    grid-column: 1/-1;
+  }
+  .personal-profile .profile-portrait {
+    gap: 0.75rem;
+    padding: 0.4rem 0 0.85rem;
+  }
+  .personal-profile .profile-portrait > img,
+  .personal-profile .profile-portrait > span {
+    width: 88px;
+    height: 88px;
+  }
+  .personal-profile .profile-actions {
+    gap: 0.35rem;
+  }
+  .personal-profile .profile-actions button {
+    font-size: 0.94rem;
+    padding-inline: 0.55rem;
+  }
+  .personal-profile .profile-portrait .profile-actions button + button {
+    border: none;
+    background: transparent;
+    color: var(--accent);
+  }
+  .personal-profile p {
+    margin: 0.45rem 0;
+  }
+  .personal-profile form {
+    gap: 0.45rem;
+  }
+}

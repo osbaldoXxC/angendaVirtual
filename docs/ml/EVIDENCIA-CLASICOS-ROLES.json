@@ -1,0 +1,124 @@
+{
+  "scope": "Weak validation agreement on development data; not independent or official evaluation.",
+  "seed": 505,
+  "cpu_threads": 1,
+  "training_count": 2025,
+  "validation_count": 139,
+  "input_sha256": "79af3ee2b08076a2d43144689d2bf046f0bb64db187dfee8ea1f0e6d918a03c4",
+  "validation_sha256": "771756418433992eafbf8b20e0a7d3c2f815cf5adda14d0db8df5bb172486c86",
+  "model_directory": "subword-4d7f4e4a377ad72b",
+  "int8_sha256": "5e57a16293f227ee5a71e2d01c42a36a14f430f1ee85278cbfb38402bfb23e46",
+  "comparisons": {
+    "tfidf_ngram_1_c_1": {
+      "total": 139,
+      "correct": 109,
+      "accuracy": 0.7841726618705036,
+      "by_intent": {
+        "CHECK_AVAILABILITY": {
+          "support": 15,
+          "correct": 13,
+          "recall": 0.8666666666666667
+        },
+        "CREATE_EVENT": {
+          "support": 67,
+          "correct": 67,
+          "recall": 1.0
+        },
+        "QUERY_EVENTS": {
+          "support": 43,
+          "correct": 29,
+          "recall": 0.6744186046511628
+        },
+        "UPDATE_EVENT": {
+          "support": 14,
+          "correct": 0,
+          "recall": 0.0
+        }
+      },
+      "false_rejection": {
+        "count": 0,
+        "support": 139,
+        "rate": 0.0
+      },
+      "false_acceptance_oos": {
+        "count": 0,
+        "support": 0,
+        "rate": null
+      }
+    },
+    "tfidf_ngram_2_c_4": {
+      "total": 139,
+      "correct": 102,
+      "accuracy": 0.7338129496402878,
+      "by_intent": {
+        "CHECK_AVAILABILITY": {
+          "support": 15,
+          "correct": 9,
+          "recall": 0.6
+        },
+        "CREATE_EVENT": {
+          "support": 67,
+          "correct": 67,
+          "recall": 1.0
+        },
+        "QUERY_EVENTS": {
+          "support": 43,
+          "correct": 25,
+          "recall": 0.5813953488372093
+        },
+        "UPDATE_EVENT": {
+          "support": 14,
+          "correct": 1,
+          "recall": 0.07142857142857142
+        }
+      },
+      "false_rejection": {
+        "count": 0,
+        "support": 139,
+        "rate": 0.0
+      },
+      "false_acceptance_oos": {
+        "count": 0,
+        "support": 0,
+        "rate": null
+      }
+    },
+    "pytorch_export_int8": {
+      "total": 139,
+      "correct": 133,
+      "accuracy": 0.9568345323741008,
+      "by_intent": {
+        "CHECK_AVAILABILITY": {
+          "support": 15,
+          "correct": 15,
+          "recall": 1.0
+        },
+        "CREATE_EVENT": {
+          "support": 67,
+          "correct": 67,
+          "recall": 1.0
+        },
+        "QUERY_EVENTS": {
+          "support": 43,
+          "correct": 37,
+          "recall": 0.8604651162790697
+        },
+        "UPDATE_EVENT": {
+          "support": 14,
+          "correct": 14,
+          "recall": 1.0
+        }
+      },
+      "false_rejection": {
+        "count": 3,
+        "support": 139,
+        "rate": 0.02158273381294964
+      },
+      "false_acceptance_oos": {
+        "count": 0,
+        "support": 0,
+        "rate": null
+      }
+    }
+  }
+}

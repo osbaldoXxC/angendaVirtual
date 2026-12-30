@@ -1,0 +1,49 @@
+rules:
+  - id: agenda-web-persistent-storage
+    message: Revisar el acceso a Web Storage conforme a la política de persistencia web.
+    languages: [typescript, javascript]
+    severity: WARNING
+    paths:
+      include: [apps/web/src/**]
+    pattern-either:
+      - pattern: localStorage
+      - pattern: sessionStorage
+      - pattern: window.localStorage
+      - pattern: window.sessionStorage
+      - pattern: globalThis.localStorage
+      - pattern: globalThis.sessionStorage
+      - pattern: window["localStorage"]
+      - pattern: window["sessionStorage"]
+      - pattern: globalThis["localStorage"]
+      - pattern: globalThis["sessionStorage"]
+
+  - id: agenda-mobile-async-storage
+    message: Revisar el almacenamiento móvil conforme a la política de datos privados.
+    languages: [typescript, javascript]
+    severity: WARNING
+    paths:
+      include: [apps/mobile/src/**]
+    pattern-either:
+      - pattern: import $NAME from "@react-native-async-storage/async-storage"
+      - pattern: import * as $NAME from "@react-native-async-storage/async-storage"
+      - pattern: import { $NAME } from "@react-native-async-storage/async-storage"
+      - pattern: import "@react-native-async-storage/async-storage"
+      - pattern: require("@react-native-async-storage/async-storage")
+      - pattern: import("@react-native-async-storage/async-storage")
+      - pattern: import { AsyncStorage } from "react-native"
+
+  - id: agenda-console-session-value
+    message: Revisar la escritura directa de material de sesión en la consola.
+    languages: [typescript, javascript]
+    severity: WARNING
+    patterns:
+      - pattern: console.$METHOD(..., $VALUE, ...)
+      - metavariable-pattern:
+          metavariable: $VALUE
+          pattern-either:
+            - pattern: $TOKEN.accessToken
+            - pattern: $TOKEN.refreshToken
+            - pattern: $REQUEST.headers.authorization
+            - pattern: $REQUEST.headers.cookie
+            - pattern: $REQUEST.headers.get("Authorization")
+            - pattern: $REQUEST.headers.get("Cookie")

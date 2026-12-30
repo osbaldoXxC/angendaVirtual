@@ -1,0 +1,6 @@
+{
+  "input_sha256": "6c1fa08e73f0c59f10dd5728813dec4aa973d3dc48120baff81827829d979f42",
+  "crf_sha256": "be64c76e5d92073ca276db6efb72b9d6b7c5fcf5be19c35cd1d7f5c6c1966167",
+  "profile": "spanish-short-titles-v1",
+  "train": 2377
+}

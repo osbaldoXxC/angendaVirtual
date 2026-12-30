@@ -1,0 +1,344 @@
+{
+  "refusal_families": 19,
+  "refusal_sources": {
+    "curated-es-v2/scope_rejection": 98,
+    "synthetic-short-v2": 12,
+    "synthetic-family-repair-es-v1": 7
+  },
+  "mistaken_in_scope_labels": {
+    "CREATE_EVENT": 35,
+    "QUERY_CHANGE_REQUESTS": 14,
+    "SET_REMINDER": 13,
+    "QUERY_EVENTS": 2,
+    "CHECK_AVAILABILITY": 4
+  },
+  "classifier": {
+    "total": 2025,
+    "correct": 1576,
+    "accuracy": 0.7782716049382716,
+    "by_intent": {
+      "ACKNOWLEDGE_EVENT": {
+        "support": 43,
+        "correct": 23,
+        "recall": 0.5348837209302325
+      },
+      "ADD_COMMENT": {
+        "support": 46,
+        "correct": 31,
+        "recall": 0.6739130434782609
+      },
+      "APPROVE_CHANGE_REQUEST": {
+        "support": 20,
+        "correct": 20,
+        "recall": 1.0
+      },
+      "ASSIGN_EVENT": {
+        "support": 21,
+        "correct": 15,
+        "recall": 0.7142857142857143
+      },
+      "CANCEL_EVENT": {
+        "support": 50,
+        "correct": 43,
+        "recall": 0.86
+      },
+      "CHECK_AVAILABILITY": {
+        "support": 142,
+        "correct": 134,
+        "recall": 0.9436619718309859
+      },
+      "COMPLETE_EVENT": {
+        "support": 59,
+        "correct": 49,
+        "recall": 0.8305084745762712
+      },
+      "CONFIRM_ACTION": {
+        "support": 38,
+        "correct": 37,
+        "recall": 0.9736842105263158
+      },
+      "CREATE_EVENT": {
+        "support": 690,
+        "correct": 678,
+        "recall": 0.9826086956521739
+      },
+      "DELETE_EVENT": {
+        "support": 43,
+        "correct": 12,
+        "recall": 0.27906976744186046
+      },
+      "DELETE_OWN_COMMENT": {
+        "support": 12,
+        "correct": 9,
+        "recall": 0.75
+      },
+      "EDIT_OWN_COMMENT": {
+        "support": 15,
+        "correct": 15,
+        "recall": 1.0
+      },
+      "OUT_OF_SCOPE": {
+        "support": 117,
+        "correct": 49,
+        "recall": 0.4188034188034188
+      },
+      "PROVIDE_INFORMATION": {
+        "support": 12,
+        "correct": 10,
+        "recall": 0.8333333333333334
+      },
+      "QUERY_CHANGE_REQUESTS": {
+        "support": 60,
+        "correct": 14,
+        "recall": 0.23333333333333334
+      },
+      "QUERY_EVENTS": {
+        "support": 183,
+        "correct": 148,
+        "recall": 0.8087431693989071
+      },
+      "REASSIGN_EVENT": {
+        "support": 27,
+        "correct": 24,
+        "recall": 0.8888888888888888
+      },
+      "REJECT_ACTION": {
+        "support": 12,
+        "correct": 11,
+        "recall": 0.9166666666666666
+      },
+      "REJECT_CHANGE_REQUEST": {
+        "support": 18,
+        "correct": 12,
+        "recall": 0.6666666666666666
+      },
+      "REMOVE_ASSIGNEE": {
+        "support": 38,
+        "correct": 10,
+        "recall": 0.2631578947368421
+      },
+      "RESCHEDULE_EVENT": {
+        "support": 70,
+        "correct": 53,
+        "recall": 0.7571428571428571
+      },
+      "RESTORE_EVENT": {
+        "support": 43,
+        "correct": 32,
+        "recall": 0.7441860465116279
+      },
+      "SET_REMINDER": {
+        "support": 49,
+        "correct": 26,
+        "recall": 0.5306122448979592
+      },
+      "SET_VISIBILITY": {
+        "support": 12,
+        "correct": 8,
+        "recall": 0.6666666666666666
+      },
+      "SHARE_EVENT": {
+        "support": 28,
+        "correct": 10,
+        "recall": 0.35714285714285715
+      },
+      "UPDATE_CHANGE_REQUEST": {
+        "support": 51,
+        "correct": 20,
+        "recall": 0.39215686274509803
+      },
+      "UPDATE_EVENT": {
+        "support": 114,
+        "correct": 72,
+        "recall": 0.631578947368421
+      },
+      "WITHDRAW_CHANGE_REQUEST": {
+        "support": 12,
+        "correct": 11,
+        "recall": 0.9166666666666666
+      }
+    },
+    "false_rejection": {
+      "count": 11,
+      "support": 1908,
+      "rate": 0.005765199161425576
+    },
+    "false_acceptance_oos": {
+      "count": 68,
+      "support": 117,
+      "rate": 0.5811965811965812
+    }
+  },
+  "classifier_with_scope_rule": {
+    "total": 2025,
+    "correct": 1644,
+    "accuracy": 0.8118518518518518,
+    "by_intent": {
+      "ACKNOWLEDGE_EVENT": {
+        "support": 43,
+        "correct": 23,
+        "recall": 0.5348837209302325
+      },
+      "ADD_COMMENT": {
+        "support": 46,
+        "correct": 31,
+        "recall": 0.6739130434782609
+      },
+      "APPROVE_CHANGE_REQUEST": {
+        "support": 20,
+        "correct": 20,
+        "recall": 1.0
+      },
+      "ASSIGN_EVENT": {
+        "support": 21,
+        "correct": 15,
+        "recall": 0.7142857142857143
+      },
+      "CANCEL_EVENT": {
+        "support": 50,
+        "correct": 43,
+        "recall": 0.86
+      },
+      "CHECK_AVAILABILITY": {
+        "support": 142,
+        "correct": 134,
+        "recall": 0.9436619718309859
+      },
+      "COMPLETE_EVENT": {
+        "support": 59,
+        "correct": 49,
+        "recall": 0.8305084745762712
+      },
+      "CONFIRM_ACTION": {
+        "support": 38,
+        "correct": 37,
+        "recall": 0.9736842105263158
+      },
+      "CREATE_EVENT": {
+        "support": 690,
+        "correct": 678,
+        "recall": 0.9826086956521739
+      },
+      "DELETE_EVENT": {
+        "support": 43,
+        "correct": 12,
+        "recall": 0.27906976744186046
+      },
+      "DELETE_OWN_COMMENT": {
+        "support": 12,
+        "correct": 9,
+        "recall": 0.75
+      },
+      "EDIT_OWN_COMMENT": {
+        "support": 15,
+        "correct": 15,
+        "recall": 1.0
+      },
+      "OUT_OF_SCOPE": {
+        "support": 117,
+        "correct": 117,
+        "recall": 1.0
+      },
+      "PROVIDE_INFORMATION": {
+        "support": 12,
+        "correct": 10,
+        "recall": 0.8333333333333334
+      },
+      "QUERY_CHANGE_REQUESTS": {
+        "support": 60,
+        "correct": 14,
+        "recall": 0.23333333333333334
+      },
+      "QUERY_EVENTS": {
+        "support": 183,
+        "correct": 148,
+        "recall": 0.8087431693989071
+      },
+      "REASSIGN_EVENT": {
+        "support": 27,
+        "correct": 24,
+        "recall": 0.8888888888888888
+      },
+      "REJECT_ACTION": {
+        "support": 12,
+        "correct": 11,
+        "recall": 0.9166666666666666
+      },
+      "REJECT_CHANGE_REQUEST": {
+        "support": 18,
+        "correct": 12,
+        "recall": 0.6666666666666666
+      },
+      "REMOVE_ASSIGNEE": {
+        "support": 38,
+        "correct": 10,
+        "recall": 0.2631578947368421
+      },
+      "RESCHEDULE_EVENT": {
+        "support": 70,
+        "correct": 53,
+        "recall": 0.7571428571428571
+      },
+      "RESTORE_EVENT": {
+        "support": 43,
+        "correct": 32,
+        "recall": 0.7441860465116279
+      },
+      "SET_REMINDER": {
+        "support": 49,
+        "correct": 26,
+        "recall": 0.5306122448979592
+      },
+      "SET_VISIBILITY": {
+        "support": 12,
+        "correct": 8,
+        "recall": 0.6666666666666666
+      },
+      "SHARE_EVENT": {
+        "support": 28,
+        "correct": 10,
+        "recall": 0.35714285714285715
+      },
+      "UPDATE_CHANGE_REQUEST": {
+        "support": 51,
+        "correct": 20,
+        "recall": 0.39215686274509803
+      },
+      "UPDATE_EVENT": {
+        "support": 114,
+        "correct": 72,
+        "recall": 0.631578947368421
+      },
+      "WITHDRAW_CHANGE_REQUEST": {
+        "support": 12,
+        "correct": 11,
+        "recall": 0.9166666666666666
+      }
+    },
+    "false_rejection": {
+      "count": 11,
+      "support": 1908,
+      "rate": 0.005765199161425576
+    },
+    "false_acceptance_oos": {
+      "count": 0,
+      "support": 117,
+      "rate": 0.0
+    }
+  },
+  "scope": "Development folds only. Scope rules also supplied weak labels. No independent safety claim.",
+  "input_sha256": "79af3ee2b08076a2d43144689d2bf046f0bb64db187dfee8ea1f0e6d918a03c4",
+  "configuration": {
+    "profile": "prefix",
+    "balance": true,
+    "epochs": 20,
+    "fixed": true,
+    "seed": 505,
+    "feature_dropout": 0.25,
+    "refusal_weight": 1.0
+  },
+  "policy_sha256": "d623c13a1181022236ed9189a6d68eb6e98a7e254c92f05bb1281a9fd4a47c63",
+  "activated": false,
+  "holdout_evaluated": false,
+  "test_evaluated": false
+}

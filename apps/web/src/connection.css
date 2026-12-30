@@ -1,0 +1,122 @@
+.agenda-app[data-connection] {
+  --connection-edge: color-mix(
+    in srgb,
+    var(--ds-color-primary-glow) 24%,
+    var(--surface)
+  );
+  --connection-size: min(43.5rem, 77svh);
+  display: flex;
+  flex-direction: column;
+  min-height: 100svh;
+}
+.agenda-app[data-connection] .topbar {
+  height: clamp(60px, 8.7svh, 80px);
+  min-height: 60px;
+  align-items: center;
+  justify-content: space-between;
+  flex-flow: row nowrap;
+  gap: 4px;
+  padding: 0 clamp(10px, 2vw, 36px);
+  border-color: var(--connection-edge);
+}
+[data-connection] .brand {
+  width: min(clamp(180px, 18vw, 312px), max(180px, 32svh));
+  max-width: calc(100% - 100px);
+}
+[data-connection] .topbar .settings {
+  flex-flow: row nowrap;
+  gap: clamp(4px, 1.2vw, 20px);
+}
+[data-connection] .topbar .settings label {
+  color: var(--ink);
+  min-height: var(--ds-layout-touch);
+  min-width: var(--ds-layout-touch);
+}
+[data-connection] .settings svg {
+  width: clamp(21px, 1.65vw, 28px);
+  height: auto;
+}
+.agenda-app[data-ready="false"][data-connection]:not([data-login])
+  .auth-layout {
+  flex: 1;
+  min-height: auto;
+  padding: clamp(14px, 3.5svh, 36px) 14px;
+  background: radial-gradient(
+    ellipse at center,
+    color-mix(in srgb, var(--ds-color-primary-glow) 14%, var(--canvas)),
+    var(--canvas) 82%
+  );
+}
+[data-connection] .connection-panel {
+  width: min(100%, max(30rem, var(--connection-size)));
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  border: 2px solid var(--connection-edge);
+  border-radius: clamp(20px, 3.6svh, 34px);
+  padding: clamp(12px, 1.65svh, 18px) clamp(18px, 7vw, min(6.55svh, 60px))
+    clamp(22px, 5.4svh, 50px);
+  box-shadow: 0 14px 46px
+    color-mix(in srgb, var(--ds-color-primary-glow) 12%, transparent);
+}
+[data-connection] .connection-panel img {
+  display: block;
+  width: min(100%, 58svh);
+  height: auto;
+  object-fit: contain;
+}
+[data-connection] .connection-panel h1 {
+  color: var(--ink);
+  font-weight: 800;
+  font-size: clamp(1.48rem, min(5.25svh, 6.3vw), 3rem);
+  margin: 0 0 clamp(10px, 1.45svh, 14px);
+  text-wrap: balance;
+}
+.agenda-app[data-connection] .connection-panel p[role="alert"] {
+  color: var(--muted);
+  font-size: clamp(1rem, min(2.92svh, 3.7vw), 1.7rem);
+  line-height: 1.27;
+  font-weight: 550;
+  text-wrap: balance;
+  margin-bottom: clamp(22px, 4.2svh, 40px);
+}
+.agenda-app[data-connection] .connection-panel button {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.68em;
+  width: 100%;
+  min-height: clamp(48px, 7.8svh, 72px);
+  font-size: clamp(1rem, min(2.92svh, 3.9vw), 1.7rem);
+  font-weight: 700;
+  border-radius: clamp(12px, 2.2svh, 20px);
+}
+.agenda-app[data-connection]
+  .connection-panel
+  button.primary:not(:disabled):not(:hover):not(:active) {
+  background: var(--primary-bg);
+}
+.agenda-app[data-connection] .connection-panel button + button {
+  margin-top: clamp(10px, 1.5svh, 14px);
+  border: 2px solid color-mix(in srgb, var(--edge) 35%, var(--connection-edge));
+}
+.connection-panel button svg {
+  width: 1.35em;
+  height: 1.35em;
+  flex: none;
+  stroke-width: 2.4;
+}
+@media (max-height: 540px) {
+  [data-connection] .connection-panel img {
+    width: min(100%, 38svh);
+  }
+}
+@media (max-width: 540px) {
+  [data-connection] .connection-panel {
+    padding-inline: clamp(14px, 5vw, 26px);
+  }
+  [data-connection] .connection-panel h1 {
+    font-size: clamp(1.35rem, 6.1vw, 1.85rem);
+  }
+}

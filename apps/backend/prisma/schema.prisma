@@ -1,0 +1,1492 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+model IdentityAdmissionLock {
+  bucketDigest String @id @map("bucket_digest") @db.Char(64)
+  events       IdentityAdmissionEvent[]
+
+  @@map("identity_admission_locks")
+}
+
+model IdentityAdmissionEvent {
+  id           String   @id @db.Uuid
+  bucketDigest String   @map("bucket_digest") @db.Char(64)
+  occurredAt   DateTime @map("occurred_at") @db.Timestamptz(3)
+  bucket       IdentityAdmissionLock @relation(fields: [bucketDigest], references: [bucketDigest], onDelete: Restrict, onUpdate: NoAction)
+
+  @@index([bucketDigest, occurredAt], map: "identity_admission_events_bucket_time_idx")
+  @@map("identity_admission_events")
+}
+
+model IdentityAdmissionReceipt {
+  requestDigest String   @id @map("request_digest") @db.Char(64)
+  fingerprint   String   @db.Char(64)
+  occurredAt    DateTime @map("occurred_at") @db.Timestamptz(3)
+
+  @@map("identity_admission_receipts")
+}
+
+model RegistrationReservation {
+  id           String   @id @db.Uuid
+  localPart    String   @map("local_part") @db.Text
+  domainAscii  String   @map("domain_ascii") @db.Text
+  codeDigest   String   @map("code_digest") @db.Char(64)
+  attemptCount Int      @default(0) @map("attempt_count")
+  createdAt    DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  expiresAt    DateTime @map("expires_at") @db.Timestamptz(3)
+  codeExpiresAt DateTime @map("code_expires_at") @db.Timestamptz(3)
+  consumedAt   DateTime? @map("consumed_at") @db.Timestamptz(3)
+
+  @@unique([localPart, domainAscii])
+  @@index([expiresAt])
+  @@map("registration_reservations")
+}
+
+model UserProfile {
+  userId String @id @map("user_id") @db.Uuid
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade, onUpdate: Restrict)
+  username String @unique @db.VarChar(24)
+  version Int @default(1)
+  photo Bytes?
+  thumbnail Bytes?
+
+  @@map("user_profiles")
+}
+
+model User {
+  profile UserProfile?
+  colorPreferences AppointmentColorPreference[]
+  id                      String               @id @db.Uuid
+  recoveryInitialIssuedAt DateTime?            @map("recovery_initial_issued_at") @db.Timestamptz(3)
+  calendar                Calendar?
+  ownedLinks              OwnerAssistantLink[] @relation("LinkOwner")
+  assistantLinks          OwnerAssistantLink[] @relation("LinkAssistant")
+  loginChallenges         LoginChallenge[]
+  sessions                AuthSession[]
+  assistantInvitations    AssistantInvitation[]
+  assistantLinkAudit      AssistantLinkAudit[]
+  appointmentAssignments AppointmentAssignment[] @relation("AssignedUser")
+  assignmentAudit AppointmentAssignmentAudit[] @relation("AssignmentAuditActor")
+  comments AppointmentComment[] @relation("CommentAuthor")
+  commentAudience AppointmentCommentAudience[] @relation("CommentAudienceUser")
+  commentAudit AppointmentCommentAudit[] @relation("CommentAuditActor")
+  commentReceipts AppointmentCommentReceipt[] @relation("CommentReceiptActor")
+  scheduledReminders ScheduledReminder[] @relation("ReminderRecipient")
+  generalReminderPreferences GeneralReminderPreference[]
+  appointmentReminderPreferences AppointmentReminderPreference[] @relation("ReminderPreferenceRecipient")
+  recoveryCodes           RecoveryCode[]
+  credential              UserCredential?
+  timedAppointmentAudit   TimedAppointmentAudit[]
+  timedAppointmentRevisions TimedAppointmentRevision[]
+  civilAppointmentRevisions CivilAppointmentRevision[]
+  pushDeviceAudit PushDeviceAudit[]
+  internalNotifications InternalNotification[]
+  categories Category[] @relation("CategoryOwner")
+  categoryReceipts CategoryReceipt[]
+  categoryRevisions CategoryRevision[] @relation("CategoryRevisionActor")
+  resolvedChangeRequests AppointmentChangeRequest[] @relation("ChangeResolver")
+  changeRequestAudit AppointmentChangeRequestAudit[]
+  civilRecurrenceRevisions CivilRecurrenceRevision[]
+  createdCivilSeries CivilRecurrenceSeries[]
+  civilDraftEditReceipts CivilSeriesDraftEditReceipt[]
+  customModalities CustomModality[]
+  ownedMlJobs MlJob[] @relation("MlJobOwner")
+  submittedMlJobs MlJob[] @relation("MlJobUser")
+  nluHistoryConversations NluHistoryConversation[] @relation("NluHistoryActor")
+  nluFeedback NluFeedback[]
+  ariLearningPreference AriLearningPreference?
+  ownedNluHistoryScopes NluHistoryConversation[] @relation("NluHistoryOwner")
+  timedHistoricalCorrections TimedAppointmentHistoricalCorrection[]
+
+  @@map("users")
+}
+
+model AssistantInvitation {
+  id           String @id @db.Uuid
+  ownerId      String @map("owner_id") @db.Uuid
+  localPart    String @map("local_part") @db.Text
+  domainAscii  String @map("domain_ascii") @db.Text
+  tokenDigest  String @unique @map("token_digest") @db.Char(64)
+  createdAt    DateTime @map("created_at") @db.Timestamptz(3)
+  expiresAt    DateTime @map("expires_at") @db.Timestamptz(3)
+  consumedAt   DateTime? @map("consumed_at") @db.Timestamptz(3)
+  revokedAt    DateTime? @map("revoked_at") @db.Timestamptz(3)
+  owner        User @relation(fields: [ownerId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+
+  @@index([ownerId, expiresAt])
+  @@map("assistant_invitations")
+}
+
+model VerifiedDevice {
+  digest String @id @db.Char(64)
+  userId String @map("user_id") @db.Uuid
+  channel String @db.Text
+  expiresAt DateTime @map("expires_at") @db.Timestamptz(3)
+  credential UserCredential @relation(fields:[userId], references:[userId], onDelete:Cascade, onUpdate:Restrict)
+
+  @@index([userId, expiresAt])
+  @@map("verified_devices")
+}
+
+model EmailPasswordReset {
+  userId String @id @map("user_id") @db.Uuid
+  id String @unique @db.Uuid
+  digest String @db.Char(64)
+  issuedAt DateTime @map("issued_at") @db.Timestamptz(3)
+  expiresAt DateTime @map("expires_at") @db.Timestamptz(3)
+  attempts Int @default(0)
+  credential UserCredential @relation(fields: [userId], references: [userId], onDelete: Cascade, onUpdate: Restrict)
+
+  @@map("email_password_resets")
+}
+
+model UserCredential {
+  emailPasswordReset EmailPasswordReset?
+  verifiedDevices VerifiedDevice[]
+  userId       String   @id @map("user_id") @db.Uuid
+  localPart    String   @map("local_part") @db.Text
+  domainAscii  String   @map("domain_ascii") @db.Text
+  passwordHash String   @map("password_hash") @db.Text
+  verifiedAt   DateTime @map("verified_at") @db.Timestamptz(3)
+  user         User     @relation(fields: [userId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+
+  @@unique([localPart, domainAscii])
+  @@map("user_credentials")
+}
+
+enum RegistrationResendStatus {
+  RESERVED
+  SENDING
+  PROVIDER_ACCEPTED
+  PROVIDER_FAILED
+}
+
+model RegistrationResendQuota {
+  localPart   String @map("local_part") @db.Text
+  domainAscii String @map("domain_ascii") @db.Text
+  events      RegistrationResendEvent[]
+
+  @@id([localPart, domainAscii])
+  @@map("registration_resend_quotas")
+}
+
+model RegistrationResendEvent {
+  challengeId String? @map("challenge_id") @db.Uuid
+  codeDigest  String? @map("code_digest") @db.Char(64)
+  id          String @id @db.Uuid
+  localPart   String @map("local_part") @db.Text
+  domainAscii String @map("domain_ascii") @db.Text
+  reservedAt  DateTime @map("reserved_at") @db.Timestamptz(3)
+  status      RegistrationResendStatus @default(RESERVED)
+  quota       RegistrationResendQuota @relation(fields: [localPart, domainAscii], references: [localPart, domainAscii], onDelete: Restrict, onUpdate: Restrict)
+
+  @@index([localPart, domainAscii, reservedAt], map: "registration_resend_events_identity_time_idx")
+  @@map("registration_resend_events")
+}
+
+enum LinkStatus {
+  ACTIVE
+  REVOKED
+}
+
+model OwnerAssistantLink {
+  id          String     @id @db.Uuid
+  ownerId     String     @map("owner_id") @db.Uuid
+  assistantId String     @map("assistant_id") @db.Uuid
+  status      LinkStatus
+  revision    Int
+  owner       User       @relation("LinkOwner", fields: [ownerId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  assistant   User       @relation("LinkAssistant", fields: [assistantId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+
+  changeRequests AppointmentChangeRequest[]
+  audit          AssistantLinkAudit[]
+  delegatedRequests DelegatedAppointmentRequest[]
+  delegatedCivilRequests DelegatedCivilAppointmentRequest[]
+
+  @@unique([ownerId, assistantId])
+  @@map("owner_assistant_links")
+}
+
+model AssistantLinkAudit {
+  id         String @id @db.Uuid
+  linkId     String @map("link_id") @db.Uuid
+  actorId    String @map("actor_id") @db.Uuid
+  operation  String @db.Text
+  occurredAt DateTime @map("occurred_at") @db.Timestamptz(3)
+  link       OwnerAssistantLink @relation(fields: [linkId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  actor      User @relation(fields: [actorId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+
+  @@index([linkId, occurredAt])
+  @@map("assistant_link_audit")
+}
+
+model Calendar {
+  id      String @id @db.Uuid
+  ownerId String @unique @map("owner_id") @db.Uuid
+  owner   User   @relation(fields: [ownerId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+
+  timedAppointments TimedAppointment[]
+  civilAppointments CivilAppointment[]
+  civilRecurrenceSeries CivilRecurrenceSeries[]
+  civilSeriesDrafts CivilSeriesDraft[]
+
+  @@unique([id, ownerId])
+  @@map("calendars")
+}
+
+model LoginChallenge {
+  id               String    @id @db.Uuid
+  userId           String    @map("user_id") @db.Uuid
+  codeDigest       String    @map("code_digest") @db.Char(64)
+  attemptDigest    String?   @unique @map("attempt_digest") @db.Char(64)
+  issuanceIpDigest String?   @map("issuance_ip_digest") @db.Char(64)
+  attemptCount     Int       @default(0) @map("attempt_count")
+  createdAt        DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+  expiresAt        DateTime  @map("expires_at") @db.Timestamptz(3)
+  consumedAt       DateTime? @map("consumed_at") @db.Timestamptz(3)
+  user             User      @relation(fields: [userId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  resendEvents     LoginResendEvent[]
+
+  @@index([userId, createdAt])
+  @@index([issuanceIpDigest, createdAt])
+  @@index([expiresAt])
+  @@map("login_challenges")
+}
+
+enum LoginResendStatus {
+  RESERVED
+  SENDING
+  PROVIDER_ACCEPTED
+  PROVIDER_FAILED
+}
+
+model LoginResendEvent {
+  id          String            @id @db.Uuid
+  challengeId String            @map("challenge_id") @db.Uuid
+  requestId   String            @map("request_id") @db.Uuid
+  reservedAt  DateTime          @map("reserved_at") @db.Timestamptz(3)
+  codeDigest  String            @map("code_digest") @db.Char(64)
+  status      LoginResendStatus @default(RESERVED)
+  challenge   LoginChallenge    @relation(fields: [challengeId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+
+  @@unique([challengeId, requestId])
+  @@index([challengeId, reservedAt])
+  @@map("login_resend_events")
+}
+
+model AuthSession {
+  id                String         @id @db.Uuid
+  userId            String         @map("user_id") @db.Uuid
+  refreshFamilyId   String         @unique @map("refresh_family_id") @db.Uuid
+  deviceLabel       String?        @map("device_label") @db.Text
+  accessTokenDigest String         @map("access_token_digest") @db.Char(64)
+  accessIssuedAt    DateTime       @default(now()) @map("access_issued_at") @db.Timestamptz(3)
+  accessExpiresAt   DateTime       @map("access_expires_at") @db.Timestamptz(3)
+  createdAt         DateTime       @default(now()) @map("created_at") @db.Timestamptz(3)
+  lastActivityAt    DateTime       @default(now()) @map("last_activity_at") @db.Timestamptz(3)
+  revokedAt         DateTime?      @map("revoked_at") @db.Timestamptz(3)
+  expiresAt         DateTime       @map("expires_at") @db.Timestamptz(3)
+  user              User           @relation(fields: [userId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  refreshTokens     RefreshToken[]
+  recoveryRegenerationChallenges RecoveryRegenerationChallenge[]
+  approvalChallenges ApprovalChallenge[]
+  reminderReservations ReminderOutbox[]
+  pushDevices PushDevice[]
+  pushDeviceReceipts PushDeviceReceipt[]
+  approvalReceipts ApprovalReceipt[]
+  approvalStartReceipts ApprovalStartReceipt[]
+  mlJobs MlJob[]
+  recoveryReauthStartReceipts RecoveryReauthStartReceipt[]
+
+  @@unique([id, userId], map: "auth_sessions_id_user_id_key")
+  @@index([userId, expiresAt, revokedAt])
+  @@map("auth_sessions")
+}
+
+// Partial unique indexes and the revocation trigger are managed by SQL 025.
+model PushDevice {
+  id              String    @id @db.Uuid
+  userId          String    @map("user_id") @db.Uuid
+  sessionId       String    @map("session_id") @db.Uuid
+  deviceId        String    @map("device_id") @db.Uuid
+  tokenDigest     String?   @map("token_digest") @db.Char(64)
+  tokenCiphertext Bytes?    @map("token_ciphertext") @db.ByteA
+  tokenNonce      Bytes?    @map("token_nonce") @db.ByteA
+  tokenTag        Bytes?    @map("token_tag") @db.ByteA
+  consentedAt     DateTime  @map("consented_at") @db.Timestamptz(3)
+  revokedAt       DateTime? @map("revoked_at") @db.Timestamptz(3)
+  session         AuthSession @relation(fields: [sessionId, userId], references: [id, userId], onDelete: Restrict, onUpdate: NoAction)
+  receipts        PushDeviceReceipt[]
+  audit           PushDeviceAudit[]
+  reminderAttempts ReminderDeliveryAttempt[]
+
+  @@map("push_devices")
+}
+
+model PushDeviceReceipt {
+  userId        String @map("user_id") @db.Uuid
+  sessionId     String @map("session_id") @db.Uuid
+  requestKey    String @map("request_key") @db.Uuid
+  payloadDigest String @map("payload_digest") @db.Char(64)
+  pushDeviceId  String @map("push_device_id") @db.Uuid
+  session       AuthSession @relation(fields: [sessionId, userId], references: [id, userId], onDelete: Restrict, onUpdate: NoAction)
+  pushDevice    PushDevice @relation(fields: [pushDeviceId], references: [id], onDelete: Restrict, onUpdate: NoAction)
+
+  @@id([userId, sessionId, requestKey])
+  @@map("push_device_receipts")
+}
+
+model PushDeviceAudit {
+  id           String   @id @db.Uuid
+  pushDeviceId String   @map("push_device_id") @db.Uuid
+  actorId      String   @map("actor_id") @db.Uuid
+  operation    String   @db.Text
+  occurredAt   DateTime @map("occurred_at") @db.Timestamptz(3)
+  pushDevice   PushDevice @relation(fields: [pushDeviceId], references: [id], onDelete: Restrict, onUpdate: NoAction)
+  actor        User @relation(fields: [actorId], references: [id], onDelete: Restrict, onUpdate: NoAction)
+
+  @@map("push_device_audit")
+}
+
+model RefreshToken {
+  id         String      @id @db.Uuid
+  sessionId  String      @map("session_id") @db.Uuid
+  digest     String      @unique @db.Char(64)
+  createdAt  DateTime    @default(now()) @map("created_at") @db.Timestamptz(3)
+  consumedAt DateTime?   @map("consumed_at") @db.Timestamptz(3)
+  session    AuthSession @relation(fields: [sessionId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+
+  @@index([sessionId, createdAt])
+  @@map("refresh_tokens")
+}
+
+model RecoveryCode {
+  id         String    @id @db.Uuid
+  userId     String    @map("user_id") @db.Uuid
+  digest     String    @unique @db.Char(64)
+  createdAt  DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+  consumedAt DateTime? @map("consumed_at") @db.Timestamptz(3)
+  revokedAt  DateTime? @map("revoked_at") @db.Timestamptz(3)
+  user       User      @relation(fields: [userId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+
+  @@index([userId, revokedAt, consumedAt])
+  @@map("recovery_codes")
+}
+
+model RecoveryRegenerationChallenge {
+  id               String    @id @db.Uuid
+  sessionId        String    @map("session_id") @db.Uuid
+  codeDigest       String    @map("code_digest") @db.Char(64)
+  credentialDigest String    @map("credential_digest") @db.Char(64)
+  attemptCount     Int       @default(0) @map("attempt_count")
+  createdAt        DateTime  @map("created_at") @db.Timestamptz(3)
+  expiresAt        DateTime  @map("expires_at") @db.Timestamptz(3)
+  invalidatedAt    DateTime? @map("invalidated_at") @db.Timestamptz(3)
+  proofDigest      String?   @unique @map("proof_digest") @db.Char(64)
+  proofIssuedAt    DateTime? @map("proof_issued_at") @db.Timestamptz(3)
+  proofExpiresAt   DateTime? @map("proof_expires_at") @db.Timestamptz(3)
+  proofConsumedAt  DateTime? @map("proof_consumed_at") @db.Timestamptz(3)
+  session          AuthSession                       @relation(fields: [sessionId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  resendEvents     RecoveryRegenerationResendEvent[]
+  reauthStartReceipts RecoveryReauthStartReceipt[]
+
+  @@index([sessionId, createdAt], map: "recovery_regeneration_challenges_session_time_idx")
+  @@map("recovery_regeneration_challenges")
+}
+
+model RecoveryRegenerationResendEvent {
+  id          String                        @id @db.Uuid
+  challengeId String                        @map("challenge_id") @db.Uuid
+  requestId   String                        @map("request_id") @db.Uuid
+  reservedAt  DateTime                      @map("reserved_at") @db.Timestamptz(3)
+  challenge   RecoveryRegenerationChallenge @relation(fields: [challengeId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+
+  @@unique([challengeId, requestId], map: "recovery_regeneration_resends_request_key")
+  @@index([challengeId, reservedAt], map: "recovery_regeneration_resends_challenge_time_idx")
+  @@map("recovery_regeneration_resend_events")
+}
+
+// The active-name partial unique index and CHECK constraints remain in SQL 022.
+model Category {
+  id          String   @id @db.Uuid
+  ownerId     String   @map("owner_id") @db.Uuid
+  name        String   @db.Text
+  color       String   @db.Text
+  version     Int      @default(1)
+  createdAt   DateTime @map("created_at") @db.Timestamptz(3)
+  retiredAt   DateTime? @map("retired_at") @db.Timestamptz(3)
+  owner       User @relation("CategoryOwner", fields: [ownerId], references: [id], onDelete: Restrict, onUpdate: NoAction)
+  receipts    CategoryReceipt[]
+  revisions   CategoryRevision[]
+  appointments TimedAppointmentCategory[]
+  appointmentHistory TimedAppointmentCategoryRevision[]
+  civilAppointments CivilAppointmentCategory[]
+  civilAppointmentRevisions CivilAppointmentCategoryRevision[]
+  civilSeriesRevisions CivilRecurrenceRevisionCategory[]
+
+  @@unique([id, ownerId])
+  @@map("categories")
+}
+
+model CategoryReceipt {
+  ownerId       String @map("owner_id") @db.Uuid
+  requestKey    String @map("request_key") @db.Uuid
+  categoryId    String @map("category_id") @db.Uuid
+  payloadDigest String @map("payload_digest") @db.Char(64)
+  resultVersion Int @map("result_version")
+  owner         User @relation(fields: [ownerId], references: [id], onDelete: Restrict, onUpdate: NoAction)
+  category      Category @relation(fields: [categoryId, ownerId], references: [id, ownerId], onDelete: Restrict, onUpdate: NoAction)
+
+  @@id([ownerId, requestKey])
+  @@map("category_receipts")
+}
+
+model CategoryRevision {
+  categoryId String @map("category_id") @db.Uuid
+  ownerId    String @map("owner_id") @db.Uuid
+  version    Int
+  actorId    String @map("actor_id") @db.Uuid
+  operation  String @db.Text
+  occurredAt DateTime @map("occurred_at") @db.Timestamptz(3)
+  snapshot   Json @db.JsonB
+  category   Category @relation(fields: [categoryId, ownerId], references: [id, ownerId], onDelete: Restrict, onUpdate: NoAction)
+  actor      User @relation("CategoryRevisionActor", fields: [actorId], references: [id], onDelete: NoAction, onUpdate: NoAction)
+
+  @@id([categoryId, version])
+  @@map("category_revisions")
+}
+
+model TimedAppointmentCategorySet {
+  appointmentId String @map("appointment_id") @db.Uuid
+  ownerId       String @map("owner_id") @db.Uuid
+  revision      Int
+  appointment   TimedAppointment @relation(fields: [appointmentId, ownerId], references: [id, ownerId], onDelete: Restrict, onUpdate: NoAction)
+  categories    TimedAppointmentCategoryRevision[]
+
+  @@id([appointmentId, revision])
+  @@map("timed_appointment_category_sets")
+}
+
+model TimedAppointmentCategoryRevision {
+  appointmentId String @map("appointment_id") @db.Uuid
+  ownerId       String @map("owner_id") @db.Uuid
+  revision      Int
+  categoryId    String @map("category_id") @db.Uuid
+  set           TimedAppointmentCategorySet @relation(fields: [appointmentId, revision], references: [appointmentId, revision], onDelete: Restrict, onUpdate: NoAction, map: "timed_appointment_category_revisio_appointment_id_revision_fkey")
+  appointment   TimedAppointment @relation(fields: [appointmentId, ownerId], references: [id, ownerId], onDelete: Restrict, onUpdate: NoAction, map: "timed_appointment_category_revisio_appointment_id_owner_id_fkey")
+  category      Category @relation(fields: [categoryId, ownerId], references: [id, ownerId], onDelete: Restrict, onUpdate: NoAction)
+
+  @@id([appointmentId, revision, categoryId])
+  @@map("timed_appointment_category_revisions")
+}
+
+model TimedAppointmentCategory {
+  appointmentId String @map("appointment_id") @db.Uuid
+  ownerId       String @map("owner_id") @db.Uuid
+  categoryId    String @map("category_id") @db.Uuid
+  appointment   TimedAppointment @relation(fields: [appointmentId, ownerId], references: [id, ownerId], onDelete: Restrict, onUpdate: NoAction)
+  category      Category @relation(fields: [categoryId, ownerId], references: [id, ownerId], onDelete: Restrict, onUpdate: NoAction)
+
+  @@id([appointmentId, categoryId])
+  @@map("timed_appointment_categories")
+}
+
+// Civil dates are stored as dates; they are not instants or local midnight.
+// CHECK constraints remain in the SQL migration because Prisma does not model them.
+model CivilAppointment {
+  colorPreferences AppointmentColorPreference[]
+  id           String   @id @db.Uuid
+  ownerId      String   @map("owner_id") @db.Uuid
+  calendarId   String   @map("calendar_id") @db.Uuid
+  temporalType String   @map("temporal_type") @db.Text
+  title        String   @db.Text
+  reason       String   @db.Text
+  place        String   @db.Text
+  address      String?  @db.Text
+  modality     String   @db.Text
+  customModalityId String? @map("custom_modality_id") @db.Uuid
+  customModalityName String? @map("custom_modality_name") @db.Text
+  meetingLink String? @map("meeting_link") @db.Text
+  phoneNumber String? @map("phone_number") @db.Text
+  priority     String   @db.Text
+  visibility   String   @db.Text
+  viewerLinks  Json?    @map("viewer_links") @db.JsonB
+  startDate    DateTime @map("start_date") @db.Date
+  endDate      DateTime? @map("end_date") @db.Date
+  busy         Boolean?
+  version      Int      @default(1)
+  historicalRevision Int @default(0) @map("historical_revision")
+  createdAt    DateTime @map("created_at") @db.Timestamptz(3)
+  deletedAt    DateTime? @map("deleted_at") @db.Timestamptz(3)
+  cancelledAt  DateTime? @map("cancelled_at") @db.Timestamptz(3)
+  completedAt  DateTime? @map("completed_at") @db.Timestamptz(3)
+  calendar     Calendar @relation(fields: [calendarId, ownerId], references: [id, ownerId], onDelete: Restrict, onUpdate: Restrict)
+  // The request's unique appointment ID limits this inverse relation to one row in PostgreSQL.
+  requests     CivilAppointmentRequest[]
+  revisions    CivilAppointmentRevision[]
+  categories CivilAppointmentCategory[]
+  categoryRevisions CivilAppointmentCategoryRevision[]
+  categorySets CivilAppointmentCategorySet[]
+  completion CivilAppointmentCompletion?
+  deletionReceipts CivilAppointmentDeletionReceipt[]
+  historicalCorrections CivilAppointmentHistoricalCorrection[]
+  mutationReceipts CivilAppointmentMutationReceipt[]
+  customModality CustomModality? @relation(fields: [customModalityId, ownerId], references: [id, ownerId], onDelete: Restrict, onUpdate: Restrict, map: "civil_appointments_custom_modality_fk")
+  recurrenceOccurrence CivilRecurrenceOccurrence?
+  delegatedRequests DelegatedCivilAppointmentRequest[]
+  reminders CivilReminder[]
+
+  @@unique([id, ownerId])
+  @@index([ownerId, startDate, id], map: "civil_appointments_owner_date_idx")
+  @@map("civil_appointments")
+}
+
+model CivilAppointmentRequest {
+  ownerId       String @map("owner_id") @db.Uuid
+  requestKey    String @map("request_key") @db.Uuid
+  payloadDigest String @map("payload_digest") @db.Char(64)
+  appointmentId String @unique @map("appointment_id") @db.Uuid
+  appointment   CivilAppointment @relation(fields: [appointmentId, ownerId], references: [id, ownerId], onDelete: Restrict, onUpdate: Restrict)
+
+  @@id([ownerId, requestKey])
+  @@map("civil_appointment_requests")
+}
+
+model CivilAppointmentRevision {
+  appointmentId String   @map("appointment_id") @db.Uuid
+  ownerId       String   @map("owner_id") @db.Uuid
+  version       Int
+  actorId       String   @map("actor_id") @db.Uuid
+  operation     String   @db.Text
+  occurredAt    DateTime @map("occurred_at") @db.Timestamptz(3)
+  snapshot      Json     @db.JsonB
+  appointment   CivilAppointment @relation(fields: [appointmentId, ownerId], references: [id, ownerId], onDelete: Restrict, onUpdate: Restrict)
+  actor         User @relation(fields: [actorId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+
+  @@id([appointmentId, version])
+  @@map("civil_appointment_revisions")
+}
+
+model CivilAppointmentDeletionReceipt {
+  ownerId String @map("owner_id") @db.Uuid
+  requestKey String @map("request_key") @db.Uuid
+  appointmentId String @map("appointment_id") @db.Uuid
+  operation String @db.Text
+  payloadDigest String @map("payload_digest") @db.Char(64)
+  resultVersion Int @map("result_version")
+  appointment CivilAppointment @relation(fields: [appointmentId, ownerId], references: [id, ownerId], onDelete: Restrict, onUpdate: Restrict, map: "civil_appointment_deletion_receipt_appointment_id_owner_id_fkey")
+
+  @@id([ownerId, requestKey])
+  @@map("civil_appointment_deletion_receipts")
+}
+
+model CivilAppointmentMutationReceipt {
+  ownerId String @map("owner_id") @db.Uuid
+  requestKey String @map("request_key") @db.Uuid
+  appointmentId String @map("appointment_id") @db.Uuid
+  payloadDigest String @map("payload_digest") @db.Char(64)
+  resultVersion Int @map("result_version")
+  appointment CivilAppointment @relation(fields: [appointmentId, ownerId], references: [id, ownerId], onDelete: Restrict, onUpdate: Restrict, map: "civil_appointment_mutation_receipt_appointment_id_owner_id_fkey")
+
+  @@id([ownerId, requestKey])
+  @@map("civil_appointment_mutation_receipts")
+}
+
+model CivilAppointmentCategorySet {
+  appointmentId String @map("appointment_id") @db.Uuid
+  ownerId String @map("owner_id") @db.Uuid
+  revision Int
+  revisions CivilAppointmentCategoryRevision[]
+  appointment CivilAppointment @relation(fields: [appointmentId, ownerId], references: [id, ownerId], onDelete: Restrict, onUpdate: NoAction)
+
+  @@id([appointmentId, revision])
+  @@map("civil_appointment_category_sets")
+}
+model CivilAppointmentCategory {
+  appointmentId String @map("appointment_id") @db.Uuid
+  ownerId String @map("owner_id") @db.Uuid
+  categoryId String @map("category_id") @db.Uuid
+  appointment CivilAppointment @relation(fields: [appointmentId, ownerId], references: [id, ownerId], onDelete: Restrict, onUpdate: NoAction)
+  category Category @relation(fields: [categoryId, ownerId], references: [id, ownerId], onDelete: Restrict, onUpdate: NoAction)
+
+  @@id([appointmentId, categoryId])
+  @@map("civil_appointment_categories")
+}
+model CivilAppointmentCategoryRevision {
+  appointmentId String @map("appointment_id") @db.Uuid
+  ownerId String @map("owner_id") @db.Uuid
+  revision Int
+  categoryId String @map("category_id") @db.Uuid
+  appointment CivilAppointment @relation(fields: [appointmentId, ownerId], references: [id, ownerId], onDelete: Restrict, onUpdate: NoAction, map: "civil_appointment_category_revisio_appointment_id_owner_id_fkey")
+  set CivilAppointmentCategorySet @relation(fields: [appointmentId, revision], references: [appointmentId, revision], onDelete: Restrict, onUpdate: NoAction, map: "civil_appointment_category_revisio_appointment_id_revision_fkey")
+  category Category @relation(fields: [categoryId, ownerId], references: [id, ownerId], onDelete: Restrict, onUpdate: NoAction)
+
+  @@id([appointmentId, revision, categoryId])
+  @@map("civil_appointment_category_revisions")
+}
+
+model DelegatedCivilAppointmentRequest {
+  ownerId String @map("owner_id") @db.Uuid
+  assistantId String @map("assistant_id") @db.Uuid
+  requestKey String @map("request_key") @db.Uuid
+  linkRevision Int @map("link_revision")
+  payloadDigest String @map("payload_digest") @db.Char(64)
+  appointmentId String @map("appointment_id") @db.Uuid
+  appointment CivilAppointment @relation(fields: [appointmentId, ownerId], references: [id, ownerId], onDelete: Restrict, onUpdate: Restrict, map: "delegated_civil_appointment_reques_appointment_id_owner_id_fkey")
+  link OwnerAssistantLink @relation(fields: [ownerId, assistantId], references: [ownerId, assistantId], onDelete: Restrict, onUpdate: Restrict)
+
+  @@id([ownerId, assistantId, requestKey])
+  @@map("delegated_civil_appointment_requests")
+}
+
+model DelegatedAppointmentRequest {
+  ownerId String @map("owner_id") @db.Uuid
+  assistantId String @map("assistant_id") @db.Uuid
+  requestKey String @map("request_key") @db.Uuid
+  linkRevision Int @map("link_revision")
+  payloadDigest String @map("payload_digest") @db.Char(64)
+  appointmentId String @map("appointment_id") @db.Uuid
+  appointment TimedAppointment @relation(fields: [appointmentId, ownerId], references: [id, ownerId], onDelete: Restrict, onUpdate: Restrict)
+  link OwnerAssistantLink @relation(fields: [ownerId, assistantId], references: [ownerId, assistantId], onDelete: Restrict, onUpdate: Restrict)
+
+  @@id([ownerId, assistantId, requestKey])
+  @@map("delegated_appointment_requests")
+}
+
+model TimedAppointmentHistoricalCorrection {
+  appointmentId String @map("appointment_id") @db.Uuid
+  ownerId String @map("owner_id") @db.Uuid
+  revision Int
+  actorId String @map("actor_id") @db.Uuid
+  requestKey String @map("request_key") @db.Uuid
+  payloadDigest String @map("payload_digest") @db.Char(64)
+  occurredAt DateTime @map("occurred_at") @db.Timestamptz(3)
+  previousContent Json @map("previous_content")
+  correctedContent Json @map("corrected_content")
+  justification String @db.Text
+  appointment TimedAppointment @relation(fields: [appointmentId, ownerId], references: [id, ownerId], onDelete: Restrict, onUpdate: Restrict, map: "timed_appointment_historical_corre_appointment_id_owner_id_fkey")
+  actor User @relation(fields: [actorId], references: [id], onDelete: Restrict, onUpdate: NoAction)
+
+  @@id([appointmentId, revision])
+  @@unique([ownerId, requestKey], map: "timed_appointment_historical_correctio_owner_id_request_key_key")
+  @@map("timed_appointment_historical_corrections")
+}
+
+model TimedAppointment {
+  colorPreferences AppointmentColorPreference[]
+  id           String    @id @db.Uuid
+  ownerId      String    @map("owner_id") @db.Uuid
+  calendarId   String    @map("calendar_id") @db.Uuid
+  title        String    @db.Text
+  reason       String    @db.Text
+  place        String    @db.Text
+  address      String?   @db.Text
+  modality     String    @db.Text
+  customModalityId String? @map("custom_modality_id") @db.Uuid
+  customModalityName String? @map("custom_modality_name") @db.Text
+  meetingLink String? @map("meeting_link") @db.Text
+  phoneNumber String? @map("phone_number") @db.Text
+  priority     String    @db.Text
+  visibility   String    @db.Text
+  viewerLinks  Json?     @map("viewer_links") @db.JsonB
+  ownerRemindersRevision Int? @map("owner_reminders_revision")
+  timeZone     String    @map("time_zone") @db.Text
+  startsAt     DateTime  @map("starts_at") @db.Timestamptz(3)
+  endsAt       DateTime? @map("ends_at") @db.Timestamptz(3)
+  version      Int       @default(1)
+  createdAt    DateTime  @map("created_at") @db.Timestamptz(3)
+  deletedAt    DateTime? @map("deleted_at") @db.Timestamptz(3)
+  cancelledAt  DateTime? @map("cancelled_at") @db.Timestamptz(3)
+  completedAt  DateTime? @map("completed_at") @db.Timestamptz(3)
+  completionRevision Int @default(0) @map("completion_revision")
+  historicalRevision Int @default(0) @map("historical_revision")
+  visibilityEpoch Int @default(1) @map("visibility_epoch")
+
+  calendar Calendar @relation(fields: [calendarId, ownerId], references: [id, ownerId], onDelete: Restrict, onUpdate: Restrict, map: "timed_appointments_calendar_owner_fkey")
+  // The request's unique appointment ID limits this inverse relation to one row in PostgreSQL.
+  requests TimedAppointmentRequest[]
+  auditEntries TimedAppointmentAudit[]
+  mutationReceipts TimedAppointmentMutationReceipt[]
+  revisions TimedAppointmentRevision[]
+  changeRequests AppointmentChangeRequest[]
+  assignments AppointmentAssignment[]
+  reminders ScheduledReminder[]
+  reminderPreferences AppointmentReminderPreference[]
+  assignmentReminderConfirmations AssignmentReminderConfirmation[]
+  comments AppointmentComment[]
+  categorySets TimedAppointmentCategorySet[]
+  categoryHistory TimedAppointmentCategoryRevision[]
+  categories TimedAppointmentCategory[]
+  delegatedRequests DelegatedAppointmentRequest[]
+  initialReminderBatches InitialReminderBatch[]
+  historicalCorrections TimedAppointmentHistoricalCorrection[]
+  customModality CustomModality? @relation(fields: [customModalityId, ownerId], references: [id, ownerId], onDelete: Restrict, onUpdate: Restrict, map: "timed_appointments_custom_modality_fk")
+
+  @@unique([id, ownerId])
+  @@index([ownerId, startsAt])
+  @@map("timed_appointments")
+}
+
+model AppointmentComment {
+  id String @id @db.Uuid
+  ownerId String @map("owner_id") @db.Uuid
+  appointmentId String @map("appointment_id") @db.Uuid
+  authorId String @map("author_id") @db.Uuid
+  visibilityEpoch Int @map("visibility_epoch")
+  body String @db.Text
+  version Int
+  createdAt DateTime @map("created_at") @db.Timestamptz(3)
+  updatedAt DateTime @map("updated_at") @db.Timestamptz(3)
+  deletedAt DateTime? @map("deleted_at") @db.Timestamptz(3)
+  appointment TimedAppointment @relation(fields: [appointmentId, ownerId], references: [id, ownerId], onDelete: Restrict, onUpdate: Restrict)
+  author User @relation("CommentAuthor", fields: [authorId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  audience AppointmentCommentAudience[]
+  revisions AppointmentCommentRevision[]
+  audits AppointmentCommentAudit[]
+  receipts AppointmentCommentReceipt[]
+
+  @@index([ownerId, appointmentId, id])
+  @@map("appointment_comments")
+}
+
+model AppointmentCommentAudience {
+  commentId String @map("comment_id") @db.Uuid
+  assistantId String @map("assistant_id") @db.Uuid
+  linkRevision Int @map("link_revision")
+  comment AppointmentComment @relation(fields: [commentId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  assistant User @relation("CommentAudienceUser", fields: [assistantId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+
+  @@id([commentId, assistantId, linkRevision])
+  @@map("appointment_comment_audience")
+}
+
+model AppointmentCommentRevision {
+  commentId String @map("comment_id") @db.Uuid
+  version Int
+  body String? @db.Text
+  createdAt DateTime @map("created_at") @db.Timestamptz(3)
+  comment AppointmentComment @relation(fields: [commentId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+
+  @@id([commentId, version])
+  @@map("appointment_comment_revisions")
+}
+
+model AppointmentCommentAudit {
+  id String @id @db.Uuid
+  commentId String @map("comment_id") @db.Uuid
+  actorId String @map("actor_id") @db.Uuid
+  operation String @db.Text
+  occurredAt DateTime @map("occurred_at") @db.Timestamptz(3)
+  comment AppointmentComment @relation(fields: [commentId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  actor User @relation("CommentAuditActor", fields: [actorId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+
+  @@index([commentId])
+  @@map("appointment_comment_audit")
+}
+
+model AppointmentCommentReceipt {
+  actorId String @map("actor_id") @db.Uuid
+  requestKey String @map("request_key") @db.Uuid
+  commentId String @map("comment_id") @db.Uuid
+  operation String @db.Text
+  payloadDigest String @map("payload_digest") @db.Char(64)
+  resultVersion Int @map("result_version")
+  comment AppointmentComment @relation(fields: [commentId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  actor User @relation("CommentReceiptActor", fields: [actorId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+
+  @@id([actorId, requestKey])
+  @@map("appointment_comment_receipts")
+}
+
+model AppointmentColorPreference {
+  userId  String  @map("user_id") @db.Uuid
+  target  String  @db.Text
+  color   String  @db.Text
+  timedId String? @map("timed_id") @db.Uuid
+  civilId String? @map("civil_id") @db.Uuid
+
+  user  User              @relation(fields: [userId], references: [id], onDelete: Cascade, onUpdate: Restrict)
+  timed TimedAppointment? @relation(fields: [timedId, userId], references: [id, ownerId], onDelete: Cascade, onUpdate: Restrict)
+  civil CivilAppointment? @relation(fields: [civilId, userId], references: [id, ownerId], onDelete: Cascade, onUpdate: Restrict)
+
+  @@id([userId, target])
+  @@map("appointment_color_preferences")
+}
+
+model GeneralReminderPreference {
+  userId  String @map("user_id") @db.Uuid
+  offsetMs BigInt @map("offset_ms")
+  user User @relation(fields: [userId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+
+  @@id([userId, offsetMs])
+  @@map("general_reminder_preferences")
+}
+
+model AppointmentReminderPreference {
+  ownerId       String @map("owner_id") @db.Uuid
+  appointmentId String @map("appointment_id") @db.Uuid
+  recipientId   String @map("recipient_id") @db.Uuid
+  offsetMs      BigInt @map("offset_ms")
+  confirmedAt   DateTime @map("confirmed_at") @db.Timestamptz(3)
+  appointment   TimedAppointment @relation(fields: [appointmentId, ownerId], references: [id, ownerId], onDelete: Restrict, onUpdate: Restrict)
+  recipient     User @relation("ReminderPreferenceRecipient", fields: [recipientId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+
+  @@id([ownerId, appointmentId, recipientId, offsetMs])
+  @@map("appointment_reminder_preferences")
+}
+
+model ScheduledReminder {
+  id            String @id @db.Uuid
+  ownerId       String @map("owner_id") @db.Uuid
+  appointmentId String @map("appointment_id") @db.Uuid
+  revision      Int
+  recipientId   String @map("recipient_id") @db.Uuid
+  dueAt         DateTime @map("due_at") @db.Timestamptz(3)
+  createdAt     DateTime @map("created_at") @db.Timestamptz(3)
+  confirmedAt   DateTime? @map("confirmed_at") @db.Timestamptz(3)
+  processedAt   DateTime? @map("processed_at") @db.Timestamptz(3)
+  cancelledAt   DateTime? @map("cancelled_at") @db.Timestamptz(3)
+  appointment   TimedAppointment @relation(fields: [appointmentId, ownerId], references: [id, ownerId], onDelete: Restrict, onUpdate: Restrict)
+  recipient     User @relation("ReminderRecipient", fields: [recipientId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  outbox        ReminderOutbox?
+
+  @@unique([ownerId, appointmentId, revision, recipientId, dueAt])
+  @@index([ownerId, recipientId, cancelledAt, processedAt], map: "scheduled_reminders_owner_id_recipient_id_cancelled_at_processe")
+  @@map("scheduled_reminders")
+}
+
+model ReminderOutbox {
+  id           String @id @db.Uuid
+  reminderId   String @unique @map("reminder_id") @db.Uuid
+  createdAt    DateTime @map("created_at") @db.Timestamptz(3)
+  dispatchedAt DateTime? @map("dispatched_at") @db.Timestamptz(3)
+  cancelledAt  DateTime? @map("cancelled_at") @db.Timestamptz(3)
+  reservationDigest String? @map("reservation_digest") @db.Char(64)
+  reservationSessionId String? @map("reservation_session_id") @db.Uuid
+  reservedAt DateTime? @map("reserved_at") @db.Timestamptz(3)
+  reservedUntil DateTime? @map("reserved_until") @db.Timestamptz(3)
+  deliveryAttemptedAt DateTime? @map("delivery_attempted_at") @db.Timestamptz(3)
+  reminder     ScheduledReminder @relation(fields: [reminderId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  reservationSession AuthSession? @relation(fields: [reservationSessionId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  attempts ReminderDeliveryAttempt[]
+
+  @@index([cancelledAt, dispatchedAt])
+  @@map("reminder_outbox")
+}
+
+// Civil appointments currently have only the original owner as a recipient.
+model CivilReminder {
+  id            String    @id @db.Uuid
+  ownerId       String    @map("owner_id") @db.Uuid
+  appointmentId String    @map("appointment_id") @db.Uuid
+  revision      Int
+  timeZone      String    @map("time_zone") @db.Text
+  dueAt         DateTime  @map("due_at") @db.Timestamptz(3)
+  confirmedAt   DateTime  @map("confirmed_at") @db.Timestamptz(3)
+  expiredAt     DateTime? @map("expired_at") @db.Timestamptz(3)
+  cancelledAt   DateTime? @map("cancelled_at") @db.Timestamptz(3)
+  appointment   CivilAppointment @relation(fields: [appointmentId, ownerId], references: [id, ownerId], onDelete: Restrict, onUpdate: Restrict)
+  attempts      ReminderDeliveryAttempt[]
+
+  @@unique([ownerId, appointmentId, revision, dueAt], map: "civil_reminder_revision_due_key")
+  @@index([ownerId, expiredAt, cancelledAt, dueAt], map: "civil_reminder_pending_idx")
+  @@map("civil_reminders")
+}
+
+// The same provider key survives retries. No payload or device token here.
+model ReminderDeliveryAttempt {
+  idempotencyKey  String    @id @map("idempotency_key") @db.Uuid
+  outboxId        String?   @map("outbox_id") @db.Uuid
+  civilReminderId String?   @map("civil_reminder_id") @db.Uuid
+  registrationId  String    @map("registration_id") @db.Uuid
+  providerScope   String    @map("provider_scope") @db.Text
+  attemptedAt     DateTime  @map("attempted_at") @db.Timestamptz(3)
+  outcome         String    @db.Text
+  providerTicketId String?  @map("provider_ticket_id") @db.Text
+  receiptStatus    String?  @map("receipt_status") @db.Text
+  receiptCheckedAt DateTime? @map("receipt_checked_at") @db.Timestamptz(3)
+  outbox          ReminderOutbox? @relation(fields: [outboxId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  civilReminder   CivilReminder? @relation(fields: [civilReminderId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  registration    PushDevice @relation(fields: [registrationId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+
+  @@unique([outboxId, registrationId], map: "attempt_timed_destination_key")
+  @@unique([civilReminderId, registrationId], map: "attempt_civil_destination_key")
+  @@unique([providerScope, providerTicketId], map: "attempt_provider_ticket_key")
+  @@map("reminder_delivery_attempts")
+}
+
+model AppointmentAssignment {
+  id            String @id @db.Uuid
+  appointmentId String @map("appointment_id") @db.Uuid
+  ownerId       String @map("owner_id") @db.Uuid
+  assigneeId    String @map("assignee_id") @db.Uuid
+  linkRevision  Int? @map("link_revision")
+  createdAt     DateTime @map("created_at") @db.Timestamptz(3)
+  completedAt   DateTime? @map("completed_at") @db.Timestamptz(3)
+  completedRevision Int? @map("completed_revision")
+  removedAt     DateTime? @map("removed_at") @db.Timestamptz(3)
+  appointment   TimedAppointment @relation(fields: [appointmentId, ownerId], references: [id, ownerId], onDelete: Restrict, onUpdate: Restrict)
+  assignee      User @relation("AssignedUser", fields: [assigneeId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  audit         AppointmentAssignmentAudit[]
+  acknowledgments AppointmentAcknowledgment[]
+  notifications InternalNotification[]
+  reminderConfirmation AssignmentReminderConfirmation?
+
+  @@index([ownerId, assigneeId, removedAt])
+  @@map("appointment_assignments")
+}
+
+model AssignmentReminderConfirmation {
+  assignmentId String @id @map("assignment_id") @db.Uuid
+  ownerId String @map("owner_id") @db.Uuid
+  appointmentId String @map("appointment_id") @db.Uuid
+  createdAt DateTime @map("created_at") @db.Timestamptz(3)
+  confirmedAt DateTime? @map("confirmed_at") @db.Timestamptz(3)
+  decision String? @db.Text
+  observedReminders Json? @map("observed_reminders") @db.JsonB
+  requestKey String? @map("request_key") @db.Uuid
+  payloadDigest String? @map("payload_digest") @db.Char(64)
+  assignment AppointmentAssignment @relation(fields: [assignmentId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  appointment TimedAppointment @relation(fields: [appointmentId, ownerId], references: [id, ownerId], onDelete: Restrict, onUpdate: Restrict)
+  @@unique([ownerId, requestKey])
+  @@index([ownerId, appointmentId], map: "assignment_reminder_confirmations_owner_appointment_idx")
+  @@map("assignment_reminder_confirmations")
+}
+
+model AppointmentAcknowledgment {
+  assignmentId String @map("assignment_id") @db.Uuid
+  revision Int
+  createdAt DateTime @map("created_at") @db.Timestamptz(3)
+  acknowledgedAt DateTime? @map("acknowledged_at") @db.Timestamptz(3)
+  assignment AppointmentAssignment @relation(fields: [assignmentId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+
+  @@id([assignmentId, revision])
+  @@map("appointment_acknowledgments")
+}
+
+model AppointmentAssignmentAudit {
+  id           String @id @db.Uuid
+  assignmentId String @map("assignment_id") @db.Uuid
+  actorId      String @map("actor_id") @db.Uuid
+  operation    String @db.Text
+  occurredAt   DateTime @map("occurred_at") @db.Timestamptz(3)
+  assignment   AppointmentAssignment @relation(fields: [assignmentId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  actor        User @relation("AssignmentAuditActor", fields: [actorId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+
+  @@index([assignmentId, occurredAt])
+  @@map("appointment_assignment_audit")
+}
+
+model TimedAppointmentRequest {
+  ownerId       String @map("owner_id") @db.Uuid
+  requestKey    String @map("request_key") @db.Uuid
+  payloadDigest String @map("payload_digest") @db.Char(64)
+  appointmentId String @unique @map("appointment_id") @db.Uuid
+
+  appointment TimedAppointment @relation(fields: [appointmentId, ownerId], references: [id, ownerId], onDelete: Restrict, onUpdate: Restrict, map: "timed_appointment_requests_event_owner_fkey")
+
+  @@id([ownerId, requestKey])
+  @@map("timed_appointment_requests")
+}
+
+model TimedAppointmentAudit {
+  id            String @id @db.Uuid
+  appointmentId String @map("appointment_id") @db.Uuid
+  ownerId       String @map("owner_id") @db.Uuid
+  actorId       String @map("actor_id") @db.Uuid
+  operation     String @db.Text
+  occurredAt    DateTime @map("occurred_at") @db.Timestamptz(3)
+  appointment   TimedAppointment @relation(fields: [appointmentId, ownerId], references: [id, ownerId], onDelete: Restrict, onUpdate: Restrict, map: "timed_appointment_audit_event_owner_fkey")
+  actor         User @relation(fields: [actorId], references: [id], onDelete: Restrict, onUpdate: Restrict, map: "timed_appointment_audit_actor_fkey")
+
+  @@index([appointmentId, ownerId])
+  @@map("timed_appointment_audit")
+}
+
+
+model TimedAppointmentMutationReceipt {
+  ownerId       String @map("owner_id") @db.Uuid
+  requestKey    String @map("request_key") @db.Uuid
+  appointmentId String @map("appointment_id") @db.Uuid
+  operation     String @db.Text
+  payloadDigest String @map("payload_digest") @db.Char(64)
+  resultVersion Int @map("result_version")
+  appointment   TimedAppointment @relation(fields: [appointmentId, ownerId], references: [id, ownerId], onDelete: Restrict, onUpdate: Restrict, map: "timed_mutation_receipts_event_owner_fkey")
+
+  @@id([ownerId, requestKey])
+  @@index([appointmentId, ownerId])
+  @@map("timed_appointment_mutation_receipts")
+}
+
+model TimedAppointmentRevision {
+  appointmentId String @map("appointment_id") @db.Uuid
+  ownerId       String @map("owner_id") @db.Uuid
+  version       Int
+  actorId       String @map("actor_id") @db.Uuid
+  operation     String @db.Text
+  occurredAt    DateTime @map("occurred_at") @db.Timestamptz(3)
+  snapshot      Json @db.JsonB
+  appointment   TimedAppointment @relation(fields: [appointmentId, ownerId], references: [id, ownerId], onDelete: Restrict, onUpdate: Restrict, map: "timed_revision_event_owner_fkey")
+  actor         User @relation(fields: [actorId], references: [id], onDelete: Restrict, onUpdate: Restrict, map: "timed_revision_actor_fkey")
+
+  @@id([appointmentId, version])
+  @@map("timed_appointment_revisions")
+}
+
+model AppointmentChangeRequest {
+  id            String @id @db.Uuid
+  ownerId       String @map("owner_id") @db.Uuid
+  appointmentId String @map("appointment_id") @db.Uuid
+  requesterId   String @map("requester_id") @db.Uuid
+  linkRevision  Int @map("link_revision")
+  baseVersion   Int @map("base_version")
+  requestKey    String @map("request_key") @db.Uuid
+  payloadDigest String @map("payload_digest") @db.Char(64)
+  patch         Json @db.JsonB
+  status        String @db.Text
+  createdAt     DateTime @map("created_at") @db.Timestamptz(3)
+  expiresAt     DateTime @map("expires_at") @db.Timestamptz(3)
+  resolvedAt    DateTime? @map("resolved_at") @db.Timestamptz(3)
+  resolvedBy    String? @map("resolved_by") @db.Uuid
+  reason        String? @db.Text
+  appointment   TimedAppointment @relation(fields: [appointmentId, ownerId], references: [id, ownerId], onDelete: Restrict, onUpdate: Restrict, map: "change_request_event_owner_fkey")
+  link          OwnerAssistantLink @relation(fields: [ownerId, requesterId], references: [ownerId, assistantId], onDelete: Restrict, onUpdate: Restrict, map: "change_request_link_fkey")
+  resolver      User? @relation("ChangeResolver", fields: [resolvedBy], references: [id], onDelete: Restrict, onUpdate: Restrict, map: "change_request_resolver_fkey")
+  audit         AppointmentChangeRequestAudit[]
+  approvalChallenges ApprovalChallenge[]
+  notifications InternalNotification[]
+  approvalReceipts ApprovalReceipt[]
+  approvalStartReceipts ApprovalStartReceipt[]
+
+  @@unique([ownerId, requesterId, requestKey])
+  @@index([ownerId, status, expiresAt], map: "appointment_change_requests_owner_status_expires_at_idx")
+  @@index([appointmentId, ownerId])
+  @@map("appointment_change_requests")
+}
+
+model InternalNotification {
+  id              String @id @db.Uuid
+  recipientId     String @map("recipient_id") @db.Uuid
+  changeRequestId String? @map("change_request_id") @db.Uuid
+  assignmentId    String? @map("assignment_id") @db.Uuid
+  appointmentRevision Int? @map("appointment_revision")
+  kind            String @db.Text
+  createdAt       DateTime @map("created_at") @db.Timestamptz(3)
+  recipient       User @relation(fields: [recipientId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  changeRequest   AppointmentChangeRequest? @relation(fields: [changeRequestId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  assignment      AppointmentAssignment? @relation(fields: [assignmentId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  outbox          InternalNotificationOutbox?
+
+  @@unique([changeRequestId, kind], map: "internal_notifications_request_kind_key")
+  @@index([recipientId, id], map: "internal_notifications_recipient_id_id_idx")
+  @@map("internal_notifications")
+}
+
+model InternalNotificationOutbox {
+  notificationId String @id @map("notification_id") @db.Uuid
+  createdAt      DateTime @map("created_at") @db.Timestamptz(3)
+  notification   InternalNotification @relation(fields: [notificationId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+
+  @@map("internal_notification_outbox")
+}
+
+model ApprovalChallenge {
+  id             String @id @db.Uuid
+  sessionId      String @map("session_id") @db.Uuid
+  requestId      String @map("request_id") @db.Uuid
+  requestVersion Int @map("request_version")
+  codeDigest     String @map("code_digest") @db.Char(64)
+  attemptCount   Int @default(0) @map("attempt_count")
+  issuedAt       DateTime @map("issued_at") @db.Timestamptz(3)
+  expiresAt      DateTime @map("expires_at") @db.Timestamptz(3)
+  invalidatedAt  DateTime? @map("invalidated_at") @db.Timestamptz(3)
+  session        AuthSession @relation(fields: [sessionId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  request        AppointmentChangeRequest @relation(fields: [requestId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  resends        ApprovalResendEvent[]
+  receipt ApprovalReceipt?
+  startReceipt ApprovalStartReceipt?
+
+  @@index([sessionId, issuedAt])
+  @@index([requestId])
+  @@map("approval_challenges")
+}
+
+model ApprovalResendEvent {
+  id          String @id @db.Uuid
+  challengeId String @map("challenge_id") @db.Uuid
+  requestKey  String @map("request_key") @db.Uuid
+  reservedAt  DateTime @map("reserved_at") @db.Timestamptz(3)
+  challenge   ApprovalChallenge @relation(fields: [challengeId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+
+  @@unique([challengeId, requestKey])
+  @@index([challengeId, reservedAt])
+  @@map("approval_resend_events")
+}
+
+// Durable replay of the same approval within the original session.
+model ApprovalReceipt {
+  ownerId String @map("owner_id") @db.Uuid
+  sessionId String @map("session_id") @db.Uuid
+  requestKey String @map("request_key") @db.Uuid
+  requestId String @map("request_id") @db.Uuid
+  challengeId String @unique @map("challenge_id") @db.Uuid
+  codeDigest String @map("code_digest") @db.Char(64)
+  appliedAt DateTime @map("applied_at") @db.Timestamptz(3)
+  challenge ApprovalChallenge @relation(fields: [challengeId], references: [id], onDelete: Restrict, onUpdate: NoAction)
+  request AppointmentChangeRequest @relation(fields: [requestId], references: [id], onDelete: Restrict, onUpdate: NoAction)
+  session AuthSession @relation(fields: [sessionId, ownerId], references: [id, userId], onDelete: Restrict, onUpdate: NoAction)
+
+  @@id([sessionId, requestKey])
+  @@map("approval_receipts")
+}
+
+model ApprovalStartReceipt {
+  sessionId String @map("session_id") @db.Uuid
+  requestKey String @map("request_key") @db.Uuid
+  requestId String @map("request_id") @db.Uuid
+  challengeId String @unique @map("challenge_id") @db.Uuid
+  createdAt DateTime @map("created_at") @db.Timestamptz(3)
+  challenge ApprovalChallenge @relation(fields: [challengeId], references: [id], onDelete: Restrict, onUpdate: NoAction)
+  request AppointmentChangeRequest @relation(fields: [requestId], references: [id], onDelete: Restrict, onUpdate: NoAction)
+  session AuthSession @relation(fields: [sessionId], references: [id], onDelete: Restrict, onUpdate: NoAction)
+
+  @@id([sessionId, requestKey])
+  @@map("approval_start_receipts")
+}
+
+model RecoveryReauthStartReceipt {
+  sessionId String @map("session_id") @db.Uuid
+  requestId String @map("request_id") @db.Uuid
+  challengeId String @map("challenge_id") @db.Uuid
+  createdAt DateTime @map("created_at") @db.Timestamptz(3)
+  challenge RecoveryRegenerationChallenge @relation(fields: [challengeId], references: [id], onDelete: Restrict, onUpdate: NoAction)
+  session AuthSession @relation(fields: [sessionId], references: [id], onDelete: Restrict, onUpdate: NoAction)
+
+  @@id([sessionId, requestId])
+  @@map("recovery_reauth_start_receipts")
+}
+
+model RpoWriteAuthority {
+  singleton Boolean @id @default(true)
+  generation BigInt @default(0)
+  revokedAt DateTime @default(now()) @map("revoked_at") @db.Timestamptz(3)
+  evidenceEpoch String? @map("evidence_epoch") @db.VarChar(128)
+  evidenceSequence BigInt? @map("evidence_sequence")
+  evidenceRecoverableAtMs BigInt? @map("evidence_recoverable_at_ms")
+  evidenceDigest String? @map("evidence_digest") @db.Char(64)
+  evidenceDeadlineMs BigInt? @map("evidence_deadline_ms")
+
+  @@map("rpo_write_authority")
+}
+
+
+model MlCoordinator {
+  singleton Boolean @id @default(true)
+  generation BigInt @default(0)
+  activeJobId String? @map("active_job_id") @db.Uuid
+  activeJob MlJob? @relation(fields: [activeJobId], references: [id], onDelete: Restrict, onUpdate: Restrict, map: "ml_coordinator_active_job_fkey")
+
+  @@map("ml_coordinator")
+}
+
+model MlJob {
+  id String @id @db.Uuid
+  userId String @map("user_id") @db.Uuid
+  sessionId String @map("session_id") @db.Uuid
+  ownerId String @map("owner_id") @db.Uuid
+  kind String @db.Text
+  status String @db.Text
+  admittedAt DateTime @map("admitted_at") @db.Timestamptz(3)
+  waitUntil DateTime @map("wait_until") @db.Timestamptz(3)
+  startedAt DateTime? @map("started_at") @db.Timestamptz(3)
+  executionUntil DateTime? @map("execution_until") @db.Timestamptz(3)
+  terminalAt DateTime? @map("terminal_at") @db.Timestamptz(3)
+  generation BigInt?
+  executionDigest String? @map("execution_digest") @db.Char(64)
+  coordinators MlCoordinator[]
+  owner User @relation("MlJobOwner", fields: [ownerId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  session AuthSession @relation(fields: [sessionId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  user User @relation("MlJobUser", fields: [userId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+
+  @@index([status, waitUntil])
+  @@index([userId, status, waitUntil])
+  @@map("ml_jobs")
+}
+
+model NluHistoryConversation {
+  id String @id @db.Uuid
+  actorId String @map("actor_id") @db.Uuid
+  ownerId String @map("owner_id") @db.Uuid
+  linkRevision Int? @map("link_revision")
+  title String? @db.Text
+  revision Int @default(1)
+  actor User @relation("NluHistoryActor", fields: [actorId], references: [id], onDelete: Restrict, onUpdate: Restrict, map: "nlu_history_conversations_actor_fkey")
+  owner User @relation("NluHistoryOwner", fields: [ownerId], references: [id], onDelete: Restrict, onUpdate: Restrict, map: "nlu_history_conversations_owner_fkey")
+  messages NluHistoryMessage[]
+
+  @@index([actorId, ownerId], map: "nlu_history_conversations_scope_idx")
+  @@index([ownerId], map: "nlu_history_conversations_owner_idx")
+  @@map("nlu_history_conversations")
+}
+
+model NluHistoryMessage {
+  id String @id @db.Uuid
+  conversationId String @map("conversation_id") @db.Uuid
+  role String @db.Text
+  content String @db.Text
+  createdAt DateTime @default(dbgenerated("statement_timestamp()")) @map("created_at") @db.Timestamptz(3)
+  expiresAt DateTime @default(dbgenerated("(statement_timestamp() + '720:00:00'::interval)")) @map("expires_at") @db.Timestamptz(3)
+  conversation NluHistoryConversation @relation(fields: [conversationId], references: [id], onDelete: Cascade, onUpdate: Restrict, map: "nlu_history_messages_conversation_fkey")
+
+  @@index([conversationId, createdAt, id], map: "nlu_history_messages_conversation_order_idx")
+  @@index([expiresAt], map: "nlu_history_messages_expiry_idx")
+  @@map("nlu_history_messages")
+}
+
+model NluFeedback {
+  jobId String @id @map("job_id") @db.Uuid
+  actorId String @map("actor_id") @db.Uuid
+  rating String @db.Text
+  reason String? @db.Text
+  createdAt DateTime @default(dbgenerated("statement_timestamp()")) @map("created_at") @db.Timestamptz(3)
+  expiresAt DateTime @default(dbgenerated("(statement_timestamp() + '720:00:00'::interval)")) @map("expires_at") @db.Timestamptz(3)
+  actor User @relation(fields: [actorId], references: [id], onDelete: Cascade, onUpdate: Restrict, map: "nlu_feedback_actor_fkey")
+
+  @@index([actorId], map: "nlu_feedback_actor_idx")
+  @@index([expiresAt, jobId], map: "nlu_feedback_expiry_idx")
+  @@map("nlu_feedback")
+}
+
+model AppointmentChangeRequestAudit {
+  id         String @id @db.Uuid
+  requestId  String @map("request_id") @db.Uuid
+  actorId    String @map("actor_id") @db.Uuid
+  operation  String @db.Text
+  occurredAt DateTime @map("occurred_at") @db.Timestamptz(3)
+  request    AppointmentChangeRequest @relation(fields: [requestId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  actor      User @relation(fields: [actorId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+
+  @@index([requestId])
+  @@map("appointment_change_request_audit")
+}
+
+model CivilAppointmentHistoricalCorrection {
+  appointmentId String @map("appointment_id") @db.Uuid
+  ownerId String @map("owner_id") @db.Uuid
+  revision Int
+  actorId String @map("actor_id") @db.Uuid
+  requestKey String @map("request_key") @db.Uuid
+  payloadDigest String @map("payload_digest") @db.Char(64)
+  occurredAt DateTime @map("occurred_at") @db.Timestamptz(3)
+  previousContent Json @map("previous_content") @db.JsonB
+  correctedContent Json @map("corrected_content") @db.JsonB
+  justification String @db.Text
+  appointment CivilAppointment @relation(fields: [appointmentId, ownerId], references: [id, ownerId], onDelete: Restrict, onUpdate: Restrict, map: "civil_appointment_historical_corre_appointment_id_owner_id_fkey")
+
+  @@id([appointmentId, ownerId, revision])
+  @@unique([ownerId, requestKey], map: "civil_appointment_historical_correctio_owner_id_request_key_key")
+  @@map("civil_appointment_historical_corrections")
+}
+
+model CivilAppointmentCompletion {
+  appointmentId String @map("appointment_id") @db.Uuid
+  ownerId String @map("owner_id") @db.Uuid
+  actorId String @map("actor_id") @db.Uuid
+  requestKey String @map("request_key") @db.Uuid
+  payloadDigest String @map("payload_digest") @db.Char(64)
+  appointmentVersion Int @map("appointment_version")
+  completedAt DateTime @map("completed_at") @db.Timestamptz(3)
+  appointment CivilAppointment @relation(fields: [appointmentId, ownerId], references: [id, ownerId], onDelete: Restrict, onUpdate: Restrict)
+
+  @@id([appointmentId, ownerId])
+  @@unique([ownerId, requestKey])
+  @@map("civil_appointment_completions")
+}
+
+model CustomModality {
+  id String @db.Uuid
+  ownerId String @map("owner_id") @db.Uuid
+  name String @db.Text
+  version Int @default(1)
+  retiredAt DateTime? @map("retired_at") @db.Timestamptz(3)
+  civilAppointments CivilAppointment[]
+  civilRecurrenceRevisions CivilRecurrenceRevision[]
+  owner User @relation(fields: [ownerId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  receipts CustomModalityReceipt[]
+  revisions CustomModalityRevision[]
+  timedAppointments TimedAppointment[]
+
+  @@id([id, ownerId])
+  @@map("custom_modalities")
+}
+model CustomModalityReceipt {
+  ownerId String @map("owner_id") @db.Uuid
+  actorId String @map("actor_id") @db.Uuid
+  requestKey String @map("request_key") @db.Uuid
+  modalityId String @map("modality_id") @db.Uuid
+  payloadDigest String @map("payload_digest") @db.Char(64)
+  resultVersion Int @map("result_version")
+  modality CustomModality @relation(fields: [modalityId, ownerId], references: [id, ownerId], onDelete: Restrict, onUpdate: Restrict)
+
+  @@id([ownerId, actorId, requestKey])
+  @@map("custom_modality_receipts")
+}
+model CustomModalityRevision {
+  modalityId String @map("modality_id") @db.Uuid
+  ownerId String @map("owner_id") @db.Uuid
+  version Int
+  actorId String @map("actor_id") @db.Uuid
+  operation String @db.Text
+  occurredAt DateTime @map("occurred_at") @db.Timestamptz(3)
+  snapshot Json @db.JsonB
+  modality CustomModality @relation(fields: [modalityId, ownerId], references: [id, ownerId], onDelete: Restrict, onUpdate: Restrict)
+
+  @@id([modalityId, ownerId, version])
+  @@map("custom_modality_revisions")
+}
+
+// Saved drafts are inert: they do not create appointments or activate recurrence.
+model CivilSeriesDraft {
+  id String @id @db.Uuid
+  ownerId String @map("owner_id") @db.Uuid
+  calendarId String @map("calendar_id") @db.Uuid
+  requestKey String @map("request_key") @db.Uuid
+  payloadDigest String @map("payload_digest") @db.Char(64)
+  template Json @db.JsonB
+  rule Json @db.JsonB
+  version Int @default(1)
+  createdAt DateTime @map("created_at") @db.Timestamptz(3)
+  discardedAt DateTime? @map("discarded_at") @db.Timestamptz(3)
+  discardKey String? @map("discard_key") @db.Uuid
+  editReceipts CivilSeriesDraftEditReceipt[]
+  calendar Calendar @relation(fields: [calendarId, ownerId], references: [id, ownerId], onDelete: Restrict, onUpdate: NoAction)
+
+  @@unique([ownerId, discardKey], map: "civil_series_draft_discard_key_idx")
+  @@unique([ownerId, requestKey])
+  @@unique([id, ownerId], map: "civil_series_drafts_id_owner_key")
+  @@index([ownerId, id], map: "civil_series_drafts_owner_id_idx")
+  @@map("civil_series_drafts")
+}
+
+model CivilSeriesDraftEditReceipt {
+  ownerId String @map("owner_id") @db.Uuid
+  requestKey String @map("request_key") @db.Uuid
+  draftId String @map("draft_id") @db.Uuid
+  payloadDigest String @map("payload_digest") @db.Char(64)
+  resultVersion Int @map("result_version")
+  draft CivilSeriesDraft @relation(fields: [draftId, ownerId], references: [id, ownerId], onDelete: Restrict, onUpdate: NoAction)
+  owner User @relation(fields: [ownerId], references: [id], onDelete: Restrict, onUpdate: NoAction)
+
+  @@id([ownerId, requestKey])
+  @@map("civil_series_draft_edit_receipts")
+}
+
+// Infrastructure for recurrence; no series activation route is enabled yet.
+model CivilRecurrenceSeries {
+  id String @id @db.Uuid
+  ownerId String @map("owner_id") @db.Uuid
+  calendarId String @map("calendar_id") @db.Uuid
+  currentRevision Int @map("current_revision")
+  createdBy String @map("created_by") @db.Uuid
+  createdAt DateTime @map("created_at") @db.Timestamptz(3)
+  revisions CivilRecurrenceRevision[] @relation("SeriesRevisions")
+  calendar Calendar @relation(fields: [calendarId, ownerId], references: [id, ownerId], onDelete: Restrict, onUpdate: NoAction)
+  creator User @relation(fields: [createdBy], references: [id], onDelete: Restrict, onUpdate: NoAction)
+  current CivilRecurrenceRevision @relation("CurrentSeriesRevision", fields: [id, ownerId, currentRevision], references: [seriesId, ownerId, revision], onDelete: NoAction, onUpdate: NoAction, map: "civil_series_current_revision_fkey")
+
+  @@unique([id, ownerId])
+  @@map("civil_recurrence_series")
+}
+model CivilRecurrenceRevision {
+  seriesId String @map("series_id") @db.Uuid
+  ownerId String @map("owner_id") @db.Uuid
+  revision Int
+  effectiveFromOrdinal Int @map("effective_from_ordinal")
+  template Json @db.JsonB
+  rule Json @db.JsonB
+  customModalityId String? @map("custom_modality_id") @db.Uuid
+  actorId String @map("actor_id") @db.Uuid
+  createdAt DateTime @map("created_at") @db.Timestamptz(3)
+  occurrences CivilRecurrenceOccurrence[]
+  categories CivilRecurrenceRevisionCategory[]
+  actor User @relation(fields: [actorId], references: [id], onDelete: Restrict, onUpdate: NoAction)
+  customModality CustomModality? @relation(fields: [customModalityId, ownerId], references: [id, ownerId], onDelete: Restrict, onUpdate: NoAction)
+  series CivilRecurrenceSeries @relation("SeriesRevisions", fields: [seriesId, ownerId], references: [id, ownerId], onDelete: Restrict, onUpdate: NoAction)
+  // The series PK limits this inverse relation to one row. SQL defers the FK until commit.
+  currentFor CivilRecurrenceSeries[] @relation("CurrentSeriesRevision")
+
+  @@id([seriesId, ownerId, revision])
+  @@map("civil_recurrence_revisions")
+}
+model CivilRecurrenceRevisionCategory {
+  seriesId String @map("series_id") @db.Uuid
+  ownerId String @map("owner_id") @db.Uuid
+  revision Int
+  categoryId String @map("category_id") @db.Uuid
+  seriesRevision CivilRecurrenceRevision @relation(fields: [seriesId, ownerId, revision], references: [seriesId, ownerId, revision], onDelete: Restrict, onUpdate: NoAction, map: "civil_recurrence_revision_cate_series_id_owner_id_revision_fkey")
+  category Category @relation(fields: [categoryId, ownerId], references: [id, ownerId], onDelete: Restrict, onUpdate: NoAction)
+
+  @@id([seriesId, ownerId, revision, categoryId])
+  @@map("civil_recurrence_revision_categories")
+}
+model CivilRecurrenceOccurrence {
+  seriesId String @map("series_id") @db.Uuid
+  ownerId String @map("owner_id") @db.Uuid
+  ordinal Int
+  appointmentId String @map("appointment_id") @db.Uuid
+  sourceRevision Int @map("source_revision")
+  nominalDate DateTime @map("nominal_date") @db.Date
+  appointment CivilAppointment @relation(fields: [appointmentId, ownerId], references: [id, ownerId], onDelete: Restrict, onUpdate: NoAction)
+  revision CivilRecurrenceRevision @relation(fields: [seriesId, ownerId, sourceRevision], references: [seriesId, ownerId, revision], onDelete: Restrict, onUpdate: NoAction)
+
+  @@id([seriesId, ownerId, ordinal])
+  @@unique([appointmentId, ownerId])
+  @@index([ownerId, nominalDate, seriesId, ordinal], map: "civil_recurrence_occurrences_owner_date_idx")
+  @@map("civil_recurrence_occurrences")
+}
+
+model InitialReminderBatch {
+  ownerId String @map("owner_id") @db.Uuid
+  requestKey String @map("request_key") @db.Uuid
+  appointmentId String @map("appointment_id") @db.Uuid
+  revision Int
+  payloadDigest String @map("payload_digest") @db.Char(64)
+  recipients Json @db.JsonB
+  createdAt DateTime @map("created_at") @db.Timestamptz(3)
+  appointment TimedAppointment @relation(fields: [appointmentId, ownerId], references: [id, ownerId], onDelete: Restrict, onUpdate: NoAction)
+
+  @@id([ownerId, requestKey])
+  @@unique([ownerId, appointmentId, revision])
+  @@map("initial_reminder_batches")
+}
+
+model AriLearningPreference {
+  accountId String @id @map("account_id") @db.Uuid
+  enabled Boolean @default(false)
+  generation String @db.Uuid
+  rebuildRequired Boolean @default(false) @map("rebuild_required")
+  account User @relation(fields: [accountId], references: [id], onDelete: Cascade, onUpdate: Restrict, map: "ari_learning_preferences_account_fkey")
+  signals AriLearningSignal[]
+
+  @@map("ari_learning_preferences")
+}
+
+model AriLearningSignal {
+  id BigInt @id @default(autoincrement())
+  accountId String @map("account_id") @db.Uuid
+  deduplicationId String @map("deduplication_id") @db.Uuid
+  sessionId String @map("session_id") @db.Uuid
+  hour Int @db.SmallInt
+  period String @db.Text
+  preference AriLearningPreference @relation(fields: [accountId], references: [accountId], onDelete: Cascade, onUpdate: Restrict, map: "ari_learning_signals_account_fkey")
+
+  @@unique([accountId, deduplicationId], map: "ari_learning_signals_dedup_key")
+  @@unique([accountId, sessionId, hour], map: "ari_learning_signals_session_context_key")
+  @@index([accountId, hour, id], map: "ari_learning_signals_context_idx")
+  @@map("ari_learning_signals")
+}

@@ -1,0 +1,6 @@
+{
+  "input_sha256": "4842dc9febaf6754fc772977b2ceb3edaa81599d5103543954611a318984b340",
+  "crf_sha256": "038c0a7fafaf5d56ef29b41f327f62ccd7a51e275f1dc68794fd1d8b682ec8c3",
+  "profile": "spanish-intervals-v1",
+  "train": 2149
+}

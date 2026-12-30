@@ -1,0 +1,84 @@
+{
+  "Invalid": [
+    [
+      "rejectDates",
+      "invalid"
+    ]
+  ],
+  "Expired": [
+    [
+      "expirePreview",
+      "expired"
+    ]
+  ],
+  "Failed": [
+    [
+      "badPreview",
+      "failed"
+    ]
+  ],
+  "Cleared": [
+    [
+      "calculate",
+      "page"
+    ],
+    [
+      "more",
+      "full"
+    ],
+    [
+      "adjust",
+      "cleared"
+    ]
+  ],
+  "Empty": [
+    [
+      "noDates",
+      "empty"
+    ]
+  ],
+  "Saved": [
+    [
+      "calculate",
+      "page"
+    ],
+    [
+      "save",
+      "saved"
+    ]
+  ],
+  "Rejected": [
+    [
+      "calculate",
+      "page"
+    ],
+    [
+      "rejectDraft",
+      "rejected"
+    ]
+  ],
+  "Denied": [
+    [
+      "calculate",
+      "page"
+    ],
+    [
+      "expireDraft",
+      "denied"
+    ]
+  ],
+  "Confirmed": [
+    [
+      "calculate",
+      "page"
+    ],
+    [
+      "uncertain",
+      "pending"
+    ],
+    [
+      "retrySame",
+      "confirmed"
+    ]
+  ]
+}

@@ -1,0 +1,228 @@
+{
+  "Malformed": [
+    [
+      "toMalformed",
+      "malformed"
+    ]
+  ],
+  "Short": [
+    [
+      "toShort",
+      "short"
+    ]
+  ],
+  "Limited": [
+    [
+      "toLimited",
+      "limited"
+    ]
+  ],
+  "AdmissionError": [
+    [
+      "toAdmissionError",
+      "admissionError"
+    ]
+  ],
+  "Absent": [
+    [
+      "toAbsent",
+      "absent"
+    ]
+  ],
+  "WrongPassword": [
+    [
+      "toWrongPassword",
+      "wrongPassword"
+    ]
+  ],
+  "Changed": [
+    [
+      "toChanged",
+      "changed"
+    ]
+  ],
+  "Active": [
+    [
+      "toActive",
+      "active"
+    ]
+  ],
+  "IpShort": [
+    [
+      "toIpShort",
+      "ipShort"
+    ]
+  ],
+  "IpLong": [
+    [
+      "toIpLong",
+      "ipLong"
+    ]
+  ],
+  "UserLimit": [
+    [
+      "toUserLimit",
+      "userLimit"
+    ]
+  ],
+  "Failure": [
+    [
+      "toFailure",
+      "failure"
+    ]
+  ],
+  "Sent": [
+    [
+      "toSent",
+      "sent"
+    ]
+  ],
+  "Resent": [
+    [
+      "toSent",
+      "sent"
+    ],
+    [
+      "toResent",
+      "resent"
+    ]
+  ],
+  "Recent": [
+    [
+      "toSent",
+      "sent"
+    ],
+    [
+      "toRecent",
+      "recent"
+    ]
+  ],
+  "Early": [
+    [
+      "toSent",
+      "sent"
+    ],
+    [
+      "toEarly",
+      "early"
+    ]
+  ],
+  "Quota": [
+    [
+      "toSent",
+      "sent"
+    ],
+    [
+      "toQuota",
+      "quota"
+    ]
+  ],
+  "Duplicate": [
+    [
+      "toSent",
+      "sent"
+    ],
+    [
+      "toDuplicate",
+      "duplicate"
+    ]
+  ],
+  "Unavailable": [
+    [
+      "toSent",
+      "sent"
+    ],
+    [
+      "toUnavailable",
+      "unavailable"
+    ]
+  ],
+  "ProviderError": [
+    [
+      "toSent",
+      "sent"
+    ],
+    [
+      "toProviderError",
+      "providerError"
+    ]
+  ],
+  "BadCode": [
+    [
+      "toSent",
+      "sent"
+    ],
+    [
+      "toBadCode",
+      "badCode"
+    ]
+  ],
+  "Expired": [
+    [
+      "toSent",
+      "sent"
+    ],
+    [
+      "toExpired",
+      "expired"
+    ]
+  ],
+  "InvalidSelection": [
+    [
+      "toSent",
+      "sent"
+    ],
+    [
+      "toInvalidSelection",
+      "invalidSelection"
+    ]
+  ],
+  "Select": [
+    [
+      "toSent",
+      "sent"
+    ],
+    [
+      "toSelect",
+      "select"
+    ]
+  ],
+  "Issued": [
+    [
+      "toSent",
+      "sent"
+    ],
+    [
+      "toIssued",
+      "issued"
+    ]
+  ],
+  "Chosen": [
+    [
+      "toSent",
+      "sent"
+    ],
+    [
+      "toSelect",
+      "select"
+    ],
+    [
+      "toChosen",
+      "chosen"
+    ]
+  ],
+  "Accepted": [
+    [
+      "toSent",
+      "sent"
+    ],
+    [
+      "toResent",
+      "resent"
+    ],
+    [
+      "toAccepted",
+      "accepted"
+    ]
+  ]
+}

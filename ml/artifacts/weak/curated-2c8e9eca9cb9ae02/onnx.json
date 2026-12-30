@@ -1,0 +1,19 @@
+{
+  "scope": "validation-only batch-one unpadded CPU parity; not activation approval",
+  "examples": 3,
+  "token_lengths": [
+    15,
+    24,
+    33
+  ],
+  "atol": 1e-05,
+  "rtol": 1e-05,
+  "max_absolute_error": 1.9073486328125e-06,
+  "intent_and_bio_decisions_match": true,
+  "onnx_sha256": "77b6b5a935ac9eff94b3a550a29dc9be29ca218c858e77956e266a24a54c37b4",
+  "opset": 17,
+  "torch": "2.15.0+cpu",
+  "onnx": "1.23.2",
+  "onnxruntime": "1.32.0",
+  "weights": "a2dea44d6240f3ea25baac591c1d910f35eddaeac40ca7bf800e5d445452abba"
+}

@@ -1,0 +1,86 @@
+{
+  "Aborted": [
+    [
+      "ask",
+      "prompt"
+    ],
+    [
+      "back",
+      "aborted"
+    ]
+  ],
+  "Unavailable": [
+    [
+      "ask",
+      "prompt"
+    ],
+    [
+      "missingKey",
+      "unavailable"
+    ]
+  ],
+  "Saved": [
+    [
+      "ask",
+      "prompt"
+    ],
+    [
+      "confirm",
+      "sending"
+    ],
+    [
+      "accepted",
+      "saved"
+    ]
+  ],
+  "Refused": [
+    [
+      "ask",
+      "prompt"
+    ],
+    [
+      "confirm",
+      "sending"
+    ],
+    [
+      "refusal",
+      "refused"
+    ]
+  ],
+  "Expired": [
+    [
+      "ask",
+      "prompt"
+    ],
+    [
+      "confirm",
+      "sending"
+    ],
+    [
+      "unauthorized",
+      "expired"
+    ]
+  ],
+  "Resolved": [
+    [
+      "ask",
+      "prompt"
+    ],
+    [
+      "confirm",
+      "sending"
+    ],
+    [
+      "uncertain",
+      "retryable"
+    ],
+    [
+      "retry",
+      "resent"
+    ],
+    [
+      "success",
+      "resolved"
+    ]
+  ]
+}

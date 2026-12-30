@@ -1,0 +1,196 @@
+{
+  "scope": "Adaptive synthetic development diagnostics. Not independent evaluation.",
+  "baseline_sha256": "9d616d874a5460c4c421cfcf0c0d66206a9e368a65ddd7190d9902c524f29a78",
+  "baseline_frames": {
+    "intent_correct": 131,
+    "exact_entities": 37,
+    "exact_frames": 35,
+    "frame_accuracy": 0.2517985611510791,
+    "entity_micro_f1": 0.8094488188976378
+  },
+  "added": 296,
+  "added_families": 37,
+  "skipped_families": {
+    "UPDATE_EVENT": 1,
+    "RESCHEDULE_EVENT": 2
+  },
+  "by_intent": {
+    "CREATE_EVENT": 64,
+    "QUERY_EVENTS": 64,
+    "UPDATE_EVENT": 56,
+    "RESCHEDULE_EVENT": 48,
+    "CHECK_AVAILABILITY": 64
+  },
+  "entity_train": 1778,
+  "synthetic_sha256": "5cbe1161931134a9d904783c96cc05844de9bc63be23e6bc17bb6a0709274704",
+  "before": {
+    "rows": 24,
+    "metrics": {
+      "intent_correct": 16,
+      "exact_entities": 0,
+      "exact_frames": 0,
+      "frame_accuracy": 0.0,
+      "entity_micro_f1": 0.32967032967032966
+    },
+    "counts": {
+      "different_boundaries": 9,
+      "missing_only": 13,
+      "mixed": 2
+    },
+    "additional": {
+      "TIME": 8,
+      "LOCATION": 2,
+      "WEEKDAY": 5,
+      "DATE": 1
+    },
+    "missing": {
+      "EVENT_TITLE": 6,
+      "LOCATION": 5,
+      "TIME": 12,
+      "DATE": 10,
+      "EVENT_REFERENCE": 11,
+      "END_TIME": 1
+    }
+  },
+  "after": {
+    "rows": 24,
+    "metrics": {
+      "intent_correct": 22,
+      "exact_entities": 3,
+      "exact_frames": 3,
+      "frame_accuracy": 0.125,
+      "entity_micro_f1": 0.4536082474226804
+    },
+    "counts": {
+      "missing_only": 9,
+      "different_boundaries": 8,
+      "mixed": 2,
+      "different_label": 2,
+      "exact": 3
+    },
+    "additional": {
+      "TIME": 7,
+      "WEEKDAY": 4,
+      "CHANGE": 1,
+      "DATE": 1,
+      "EVENT_REFERENCE": 1,
+      "END_TIME": 1
+    },
+    "missing": {
+      "EVENT_TITLE": 6,
+      "TIME": 11,
+      "LOCATION": 3,
+      "DATE": 11,
+      "EVENT_REFERENCE": 6,
+      "END_TIME": 1
+    }
+  },
+  "development": {
+    "scope": "Weak validation and synthetic diagnostics only. No activation.",
+    "input_sha256": "e22e0f265cb6acf73e02095881fccde38d82d2d1ce1077136b2f88a3c7b95382",
+    "crf_directory": "entities-e22e0f265cb6acf7",
+    "crf_sha256": "4d20400a57725dd472c814de00c4ffcbf78c6a59de49f6993ac9253a5ae6d9d1",
+    "crf_input_sha256": "e22e0f265cb6acf73e02095881fccde38d82d2d1ce1077136b2f88a3c7b95382",
+    "validation_sha256": "771756418433992eafbf8b20e0a7d3c2f815cf5adda14d0db8df5bb172486c86",
+    "crf_comparison": {
+      "entities-e22e0f265cb6acf7": {
+        "intent_correct": 129,
+        "exact_entities": 41,
+        "exact_frames": 41,
+        "frame_accuracy": 0.2949640287769784,
+        "entity_micro_f1": 0.794435857805255
+      }
+    },
+    "torch": "2.15.0+cpu",
+    "training": {
+      "seed": 505,
+      "epochs": 20,
+      "selected_epoch": 20,
+      "features": 18383,
+      "temperature": 0.75,
+      "validation_nll": 0.19692128896713257,
+      "calibrated_validation_nll": 0.18125954270362854,
+      "configuration": {
+        "profile": "prefix",
+        "balance": true,
+        "epochs": 20,
+        "fixed": true,
+        "seed": 505,
+        "feature_dropout": 0.25,
+        "refusal_weight": 1.0
+      }
+    },
+    "train_count": 1895,
+    "validation_count": 139,
+    "validation_frames": {
+      "intent_correct": 129,
+      "exact_entities": 41,
+      "exact_frames": 41,
+      "frame_accuracy": 0.2949640287769784,
+      "entity_micro_f1": 0.794435857805255
+    },
+    "false_refusals": 6,
+    "diagnostics": {
+      "correct": 32,
+      "samples": 56,
+      "correct_by_intent": {
+        "ACKNOWLEDGE_EVENT": 2,
+        "ADD_COMMENT": 2,
+        "APPROVE_CHANGE_REQUEST": 0,
+        "ASSIGN_EVENT": 1,
+        "CANCEL_EVENT": 2,
+        "CHECK_AVAILABILITY": 2,
+        "COMPLETE_EVENT": 1,
+        "CONFIRM_ACTION": 2,
+        "CREATE_EVENT": 2,
+        "DELETE_EVENT": 1,
+        "DELETE_OWN_COMMENT": 1,
+        "EDIT_OWN_COMMENT": 0,
+        "OUT_OF_SCOPE": 1,
+        "PROVIDE_INFORMATION": 0,
+        "QUERY_CHANGE_REQUESTS": 0,
+        "QUERY_EVENTS": 2,
+        "REASSIGN_EVENT": 1,
+        "REJECT_ACTION": 1,
+        "REJECT_CHANGE_REQUEST": 1,
+        "REMOVE_ASSIGNEE": 2,
+        "RESCHEDULE_EVENT": 0,
+        "RESTORE_EVENT": 2,
+        "SET_REMINDER": 1,
+        "SET_VISIBILITY": 1,
+        "SHARE_EVENT": 1,
+        "UPDATE_CHANGE_REQUEST": 0,
+        "UPDATE_EVENT": 2,
+        "WITHDRAW_CHANGE_REQUEST": 1
+      },
+      "rejection_cases": 12,
+      "neural_refusals": 10,
+      "guarded_refusals": 12
+    },
+    "probe_sha256": "3c0656075d3a664826efbc6d1fed1cb9d6009cb7f05f741daffee53367753537",
+    "exports": {
+      "intent.onnx": {
+        "bytes": 2059070,
+        "validation_examples": 139,
+        "changed_intents": 0,
+        "max_logit_error": 9.5367431640625e-06
+      },
+      "intent.int8.onnx": {
+        "bytes": 515669,
+        "validation_examples": 139,
+        "changed_intents": 0,
+        "max_logit_error": 0.05055713653564453
+      }
+    },
+    "artifacts": {
+      "intent.int8.onnx": "6498b7ef52de05f50b311d6d9078497f756f9f2949eeb5ae379343913d2e6295",
+      "intent.onnx": "8c1c670faa9b396c0c0cf86a59b6f493663430a0e8a898af672ae89c96c7b047",
+      "subwords.json": "ae020d5545f33f4bc6fedf97ec6014ca0100088fee0560c8828b2e792f66f202",
+      "subwords.npz": "5eece70a31d06f7a802d0a97af88bc4d5fcc2ebc2d7ce0bdc7c6eee12b6512e5"
+    },
+    "test_evaluated": false,
+    "holdout_evaluated": false,
+    "activated": false,
+    "directory": "subword-d34c84140db56ce5"
+  }
+}

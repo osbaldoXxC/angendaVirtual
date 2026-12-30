@@ -1,0 +1,82 @@
+{
+  "scope": "Weak development only; no publication or independent evaluation",
+  "curation": "curated-es-v3",
+  "counts": {
+    "train": {
+      "refined": 173,
+      "agreement": 515,
+      "time_range": 31,
+      "scope_rejection": 98,
+      "source_grammar": 122
+    },
+    "validation": {
+      "agreement": 139
+    }
+  },
+  "exclusions": {
+    "ambiguous_or_complex": 2448,
+    "unclear_times": 28,
+    "repeated_slot": 74,
+    "unsupported_vote": 278,
+    "self_correction": 14,
+    "unlabeled_creation": 8,
+    "ambiguous_visibility": 18,
+    "multiple_recipients": 13,
+    "reminder_question": 14,
+    "duplicate_assignment": 15
+  },
+  "development": {
+    "file": "development-a35a9426d849bf11.jsonl",
+    "sha256": "a35a9426d849bf11cb2706ebf9ecaab2692d489899524ed442c4caa59e37168a",
+    "rows": 1210
+  },
+  "validation_sha256": "771756418433992eafbf8b20e0a7d3c2f815cf5adda14d0db8df5bb172486c86",
+  "model": "curated-a35a9426d849bf11",
+  "seeds": [
+    101,
+    202,
+    303,
+    404,
+    505
+  ],
+  "validation_mean_loss": {
+    "bigru_drop01": 1.9848866469568485,
+    "bigru_drop03": 2.070097619338001,
+    "bilstm_drop01": 2.1806405535704796
+  },
+  "selected_configuration": "bigru_drop01",
+  "selected_seed": 303,
+  "calibration": {
+    "temperature": 0.75,
+    "grid": [
+      0.5,
+      0.75,
+      1.0,
+      1.5,
+      2.0,
+      3.0
+    ],
+    "validation_nll_before": 1.1910009384155273,
+    "validation_nll_after": 1.1726938486099243
+  },
+  "neural": {
+    "intent_correct": 106,
+    "exact_entities": 55,
+    "exact_frames": 37,
+    "frame_accuracy": 0.26618705035971224,
+    "entity_micro_f1": 0.6140350877192983
+  },
+  "hybrid": {
+    "intent_correct": 106,
+    "exact_entities": 48,
+    "exact_frames": 41,
+    "frame_accuracy": 0.2949640287769784,
+    "entity_micro_f1": 0.8330827067669173
+  },
+  "invalid_crf": 0,
+  "onnx_examples": 3,
+  "onnx_parity": true,
+  "test_evaluated": false,
+  "holdout_evaluated": false,
+  "activated": false
+}

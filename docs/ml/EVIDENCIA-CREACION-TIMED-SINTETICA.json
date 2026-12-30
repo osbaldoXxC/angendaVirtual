@@ -1,0 +1,60 @@
+{
+  "scope": "synthetic train augmentation and weak validation only; no promotion",
+  "baseline": "curated-7cce87f1527a96d4",
+  "challenger": "curated-36acf05745586c94",
+  "configuration": "bigru_drop01",
+  "base_development_sha256": "7cce87f1527a96d405238b9f8ec38af564b82d2c27f955a9c1bc83b2bb93e952",
+  "expanded_development_sha256": "36acf05745586c9460de618d94291c473dea8e9d83f8edf33e76044e93ad188f",
+  "synthetic_examples": 64,
+  "candidate_collision_guard_count": 5000,
+  "synthetic_families": 8,
+  "validation_unchanged": true,
+  "test_evaluated": false,
+  "holdout_evaluated": false,
+  "baseline_validation": {
+    "crf_sha256": "eb2b7351780163f9b5b599c143898f5099d03089cb32387da69a17f66e9ad959",
+    "scope": "Weak validation only. No evaluation of test or blind examples.",
+    "input_sha256": "7cce87f1527a96d405238b9f8ec38af564b82d2c27f955a9c1bc83b2bb93e952",
+    "baseline_sha256": "7cf5f874b3b4393f181f88e85337b987e586cee2d9cd73cf3e645425c2c675c3",
+    "train": 1088,
+    "validation": 139,
+    "neural": {
+      "intent_correct": 103,
+      "exact_entities": 57,
+      "exact_frames": 42,
+      "frame_accuracy": 0.302158273381295,
+      "entity_micro_f1": 0.5961945031712473
+    },
+    "neural_intent_crf_entities": {
+      "intent_correct": 103,
+      "exact_entities": 101,
+      "exact_frames": 77,
+      "frame_accuracy": 0.5539568345323741,
+      "entity_micro_f1": 0.9272419627749577
+    },
+    "invalid_crf_neural_fallbacks": 0
+  },
+  "challenger_validation": {
+    "crf_sha256": "483bc4f9e072930b1cce0a8518f628a61b4187f0e910491a3c400e624d3516b6",
+    "scope": "Weak validation only. No evaluation of test or blind examples.",
+    "input_sha256": "36acf05745586c9460de618d94291c473dea8e9d83f8edf33e76044e93ad188f",
+    "baseline_sha256": "874006cb1f5e6735e2288508c9c00bb054fe22394e9eafb9cfd3cd4b834a047a",
+    "train": 1152,
+    "validation": 139,
+    "neural": {
+      "intent_correct": 100,
+      "exact_entities": 57,
+      "exact_frames": 33,
+      "frame_accuracy": 0.23741007194244604,
+      "entity_micro_f1": 0.6081370449678801
+    },
+    "neural_intent_crf_entities": {
+      "intent_correct": 100,
+      "exact_entities": 103,
+      "exact_frames": 72,
+      "frame_accuracy": 0.5179856115107914,
+      "entity_micro_f1": 0.9290540540540541
+    },
+    "invalid_crf_neural_fallbacks": 0
+  }
+}

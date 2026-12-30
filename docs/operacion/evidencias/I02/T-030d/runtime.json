@@ -1,0 +1,152 @@
+{
+  "GlobalLimit": [
+    [
+      "toGlobalLimit",
+      "globalLimit"
+    ]
+  ],
+  "AccountLimit": [
+    [
+      "toAccountLimit",
+      "accountLimit"
+    ]
+  ],
+  "Unavailable": [
+    [
+      "toUnavailable",
+      "unavailable"
+    ]
+  ],
+  "RedisFailure": [
+    [
+      "toRedisFailure",
+      "redisFailure"
+    ]
+  ],
+  "Invalid": [
+    [
+      "toInvalid",
+      "invalid"
+    ]
+  ],
+  "Closed": [
+    [
+      "toClosed",
+      "closed"
+    ]
+  ],
+  "Submitted": [
+    [
+      "toSubmitted",
+      "submitted"
+    ]
+  ],
+  "Cancelled": [
+    [
+      "toSubmitted",
+      "submitted"
+    ],
+    [
+      "toCancelled",
+      "cancelled"
+    ]
+  ],
+  "Discarded": [
+    [
+      "toSubmitted",
+      "submitted"
+    ],
+    [
+      "toDiscarded",
+      "discarded"
+    ]
+  ],
+  "Published": [
+    [
+      "toSubmitted",
+      "submitted"
+    ],
+    [
+      "toPublished",
+      "published"
+    ]
+  ],
+  "Expired": [
+    [
+      "toSubmitted",
+      "submitted"
+    ],
+    [
+      "toPublished",
+      "published"
+    ],
+    [
+      "toExpired",
+      "expired"
+    ]
+  ],
+  "Revoked": [
+    [
+      "toSubmitted",
+      "submitted"
+    ],
+    [
+      "toPublished",
+      "published"
+    ],
+    [
+      "toRevoked",
+      "revoked"
+    ]
+  ],
+  "Rated": [
+    [
+      "toSubmitted",
+      "submitted"
+    ],
+    [
+      "toPublished",
+      "published"
+    ],
+    [
+      "toRated",
+      "rated"
+    ]
+  ],
+  "Listening": [
+    [
+      "toListening",
+      "listening"
+    ]
+  ],
+  "Transcribed": [
+    [
+      "toListening",
+      "listening"
+    ],
+    [
+      "toTranscribed",
+      "transcribed"
+    ]
+  ],
+  "Prepared": [
+    [
+      "toListening",
+      "listening"
+    ],
+    [
+      "toPrepared",
+      "prepared"
+    ]
+  ],
+  "Abandoned": [
+    [
+      "toListening",
+      "listening"
+    ],
+    [
+      "toAbandoned",
+      "abandoned"
+    ]
+  ]
+}

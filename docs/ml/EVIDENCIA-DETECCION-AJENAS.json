@@ -1,0 +1,222 @@
+{
+  "scope": "Internal development families only. Review budgets are descriptive, not decision thresholds.",
+  "configuration": {
+    "seed": 505,
+    "epochs": 16,
+    "profile": "prefix",
+    "dropout": 0.25,
+    "lr": 0.025
+  },
+  "input_sha256": "c7910bb377e084b3243b565ae60527c78fe3dd48ac0a26930fe78836c3104382",
+  "scores_sha256": "18043f80d298f6b62a99f3ee0abe5ab07626e1d787274e2c7dee75b03ecf1b0d",
+  "rows": 2025,
+  "refusals": 117,
+  "classifier_misses": 17,
+  "classifier_false_rejections": 8,
+  "comparisons": {
+    "class_and_confidence": {
+      "auroc": 0.98451862602806,
+      "average_precision": 0.9214805661264941,
+      "review": [
+        {
+          "budget_percent": 1,
+          "selected": 20,
+          "detected": 20,
+          "missed": 97,
+          "in_scope_selected": 0,
+          "precision": 1.0,
+          "recall": 0.17094017094017094,
+          "coverage": 0.9901234567901235,
+          "intent_error": 0.20399002493765586
+        },
+        {
+          "budget_percent": 5,
+          "selected": 101,
+          "detected": 97,
+          "missed": 20,
+          "in_scope_selected": 4,
+          "precision": 0.9603960396039604,
+          "recall": 0.8290598290598291,
+          "coverage": 0.9501234567901234,
+          "intent_error": 0.2104989604989605
+        },
+        {
+          "budget_percent": 10,
+          "selected": 202,
+          "detected": 108,
+          "missed": 9,
+          "in_scope_selected": 94,
+          "precision": 0.5346534653465347,
+          "recall": 0.9230769230769231,
+          "coverage": 0.9002469135802469,
+          "intent_error": 0.18650575973669775
+        },
+        {
+          "budget_percent": 20,
+          "selected": 405,
+          "detected": 113,
+          "missed": 4,
+          "in_scope_selected": 292,
+          "precision": 0.27901234567901234,
+          "recall": 0.9658119658119658,
+          "coverage": 0.8,
+          "intent_error": 0.14814814814814814
+        }
+      ]
+    },
+    "uncertainty": {
+      "auroc": 0.5647924169936749,
+      "average_precision": 0.07402249489106305,
+      "review": [
+        {
+          "budget_percent": 1,
+          "selected": 20,
+          "detected": 1,
+          "missed": 116,
+          "in_scope_selected": 19,
+          "precision": 0.05,
+          "recall": 0.008547008547008548,
+          "coverage": 0.9901234567901235,
+          "intent_error": 0.1970074812967581
+        },
+        {
+          "budget_percent": 5,
+          "selected": 101,
+          "detected": 9,
+          "missed": 108,
+          "in_scope_selected": 92,
+          "precision": 0.0891089108910891,
+          "recall": 0.07692307692307693,
+          "coverage": 0.9501234567901234,
+          "intent_error": 0.1787941787941788
+        },
+        {
+          "budget_percent": 10,
+          "selected": 202,
+          "detected": 22,
+          "missed": 95,
+          "in_scope_selected": 180,
+          "precision": 0.10891089108910891,
+          "recall": 0.18803418803418803,
+          "coverage": 0.9002469135802469,
+          "intent_error": 0.16291826659352715
+        },
+        {
+          "budget_percent": 20,
+          "selected": 405,
+          "detected": 33,
+          "missed": 84,
+          "in_scope_selected": 372,
+          "precision": 0.08148148148148149,
+          "recall": 0.28205128205128205,
+          "coverage": 0.8,
+          "intent_error": 0.12345679012345678
+        }
+      ]
+    },
+    "distance": {
+      "auroc": 0.9524539052840939,
+      "average_precision": 0.6663829320709198,
+      "review": [
+        {
+          "budget_percent": 1,
+          "selected": 20,
+          "detected": 19,
+          "missed": 98,
+          "in_scope_selected": 1,
+          "precision": 0.95,
+          "recall": 0.1623931623931624,
+          "coverage": 0.9901234567901235,
+          "intent_error": 0.20399002493765586
+        },
+        {
+          "budget_percent": 5,
+          "selected": 101,
+          "detected": 67,
+          "missed": 50,
+          "in_scope_selected": 34,
+          "precision": 0.6633663366336634,
+          "recall": 0.5726495726495726,
+          "coverage": 0.9501234567901234,
+          "intent_error": 0.2079002079002079
+        },
+        {
+          "budget_percent": 10,
+          "selected": 202,
+          "detected": 83,
+          "missed": 34,
+          "in_scope_selected": 119,
+          "precision": 0.41089108910891087,
+          "recall": 0.7094017094017094,
+          "coverage": 0.9002469135802469,
+          "intent_error": 0.2057048820625343
+        },
+        {
+          "budget_percent": 20,
+          "selected": 405,
+          "detected": 105,
+          "missed": 12,
+          "in_scope_selected": 300,
+          "precision": 0.25925925925925924,
+          "recall": 0.8974358974358975,
+          "coverage": 0.8,
+          "intent_error": 0.2006172839506173
+        }
+      ]
+    },
+    "binary": {
+      "auroc": 0.9968060707054418,
+      "average_precision": 0.9530678258568654,
+      "review": [
+        {
+          "budget_percent": 1,
+          "selected": 20,
+          "detected": 20,
+          "missed": 97,
+          "in_scope_selected": 0,
+          "precision": 1.0,
+          "recall": 0.17094017094017094,
+          "coverage": 0.9901234567901235,
+          "intent_error": 0.20399002493765586
+        },
+        {
+          "budget_percent": 5,
+          "selected": 101,
+          "detected": 90,
+          "missed": 27,
+          "in_scope_selected": 11,
+          "precision": 0.8910891089108911,
+          "recall": 0.7692307692307693,
+          "coverage": 0.9501234567901234,
+          "intent_error": 0.20997920997921
+        },
+        {
+          "budget_percent": 10,
+          "selected": 202,
+          "detected": 116,
+          "missed": 1,
+          "in_scope_selected": 86,
+          "precision": 0.5742574257425742,
+          "recall": 0.9914529914529915,
+          "coverage": 0.9002469135802469,
+          "intent_error": 0.1991223258365332
+        },
+        {
+          "budget_percent": 20,
+          "selected": 405,
+          "detected": 117,
+          "missed": 0,
+          "in_scope_selected": 288,
+          "precision": 0.28888888888888886,
+          "recall": 1.0,
+          "coverage": 0.8,
+          "intent_error": 0.19320987654320987
+        }
+      ]
+    }
+  },
+  "threshold": null,
+  "activated": false,
+  "test_evaluated": false,
+  "holdout_evaluated": false
+}

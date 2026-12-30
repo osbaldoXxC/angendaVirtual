@@ -1,0 +1,68 @@
+{
+  "Outage": [
+    [
+      "tryoutage",
+      "outage"
+    ]
+  ],
+  "Expired": [
+    [
+      "tryexpired",
+      "expired"
+    ]
+  ],
+  "BadRange": [
+    [
+      "trybadRange",
+      "badRange"
+    ]
+  ],
+  "NoCategory": [
+    [
+      "trynoCategory",
+      "noCategory"
+    ]
+  ],
+  "Empty": [
+    [
+      "tryempty",
+      "empty"
+    ]
+  ],
+  "Page": [
+    [
+      "load",
+      "page"
+    ]
+  ],
+  "Next": [
+    [
+      "load",
+      "page"
+    ],
+    [
+      "thennext",
+      "next"
+    ]
+  ],
+  "MissingAnchor": [
+    [
+      "load",
+      "page"
+    ],
+    [
+      "thenmissingAnchor",
+      "missingAnchor"
+    ]
+  ],
+  "Revoked": [
+    [
+      "load",
+      "page"
+    ],
+    [
+      "thenrevoked",
+      "revoked"
+    ]
+  ]
+}

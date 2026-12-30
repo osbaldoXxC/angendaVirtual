@@ -1,0 +1,100 @@
+{
+  "scope": "Fixed INT8 classifier. Development-only BIO diagnostics.",
+  "input_sha256": "4842dc9febaf6754fc772977b2ceb3edaa81599d5103543954611a318984b340",
+  "validation_sha256": "771756418433992eafbf8b20e0a7d3c2f815cf5adda14d0db8df5bb172486c86",
+  "probes_sha256": "3f2d9c2a93f44c5be7ce77e585b164142536af98f444f9bedda323e88d07532f",
+  "profile": {
+    "crf_profile": "spanish-intervals-v1",
+    "crf_directory": "context-4842dc9febaf6754-spanish-intervals-v1",
+    "crf_sha256": "038c0a7fafaf5d56ef29b41f327f62ccd7a51e275f1dc68794fd1d8b682ec8c3"
+  },
+  "validation": {
+    "rows": 139,
+    "metrics": {
+      "intent_correct": 130,
+      "exact_entities": 21,
+      "exact_frames": 21,
+      "frame_accuracy": 0.1510791366906475,
+      "entity_micro_f1": 0.7071320182094082
+    },
+    "counts": {
+      "different_boundaries": 27,
+      "mixed": 4,
+      "missing_only": 24,
+      "additional_only": 63,
+      "exact": 21
+    },
+    "additional": {
+      "TIME": 15,
+      "LOCATION": 18,
+      "EVENT_TITLE": 14,
+      "DATE": 8,
+      "EVENT_REFERENCE": 62
+    },
+    "missing": {
+      "TIME": 15,
+      "EVENT_TITLE": 20,
+      "LOCATION": 15,
+      "CALENDAR_OWNER": 4,
+      "DATE": 7,
+      "AVAILABILITY": 15
+    }
+  },
+  "synthetic": {
+    "raw": {
+      "intent_correct": 24,
+      "exact_entities": 0,
+      "exact_frames": 0,
+      "frame_accuracy": 0.0,
+      "entity_micro_f1": 0.7777777777777778
+    },
+    "roles": {
+      "MODALITY": {
+        "correct": 24,
+        "total": 24
+      },
+      "EVENT_TYPE": {
+        "correct": 24,
+        "total": 24
+      },
+      "LOCATION": {
+        "correct": 24,
+        "total": 24
+      },
+      "DATE": {
+        "correct": 24,
+        "total": 24
+      },
+      "EVENT_TITLE": {
+        "correct": 0,
+        "total": 24
+      },
+      "REASON": {
+        "correct": 0,
+        "total": 24
+      },
+      "END_DATE": {
+        "correct": 12,
+        "total": 12
+      },
+      "AVAILABILITY": {
+        "correct": 6,
+        "total": 6
+      },
+      "ADDRESS": {
+        "correct": 12,
+        "total": 12
+      }
+    },
+    "exact_after_rules": 24,
+    "prepared_by_group": {
+      "probe-date_only": 6,
+      "probe-single": 6,
+      "probe-range": 6,
+      "probe-free_range": 6
+    }
+  },
+  "test_evaluated": false,
+  "holdout_evaluated": false,
+  "activated": false
+}

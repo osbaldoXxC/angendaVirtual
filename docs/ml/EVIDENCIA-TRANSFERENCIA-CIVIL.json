@@ -1,0 +1,120 @@
+{
+  "scope": "Synthetic diagnostic only. No training, activation or permission.",
+  "input_sha256": "4842dc9febaf6754fc772977b2ceb3edaa81599d5103543954611a318984b340",
+  "baseline_sha256": "c7910bb377e084b3243b565ae60527c78fe3dd48ac0a26930fe78836c3104382",
+  "probes_sha256": "3f2d9c2a93f44c5be7ce77e585b164142536af98f444f9bedda323e88d07532f",
+  "count": 24,
+  "comparisons": {
+    "before": {
+      "raw": {
+        "intent_correct": 24,
+        "exact_entities": 0,
+        "exact_frames": 0,
+        "frame_accuracy": 0.0,
+        "entity_micro_f1": 0.5538461538461539
+      },
+      "roles": {
+        "EVENT_TYPE": {
+          "correct": 24,
+          "total": 24
+        },
+        "MODALITY": {
+          "correct": 12,
+          "total": 24
+        },
+        "EVENT_TITLE": {
+          "correct": 0,
+          "total": 24
+        },
+        "LOCATION": {
+          "correct": 0,
+          "total": 24
+        },
+        "DATE": {
+          "correct": 24,
+          "total": 24
+        },
+        "REASON": {
+          "correct": 0,
+          "total": 24
+        },
+        "END_DATE": {
+          "correct": 0,
+          "total": 12
+        },
+        "AVAILABILITY": {
+          "correct": 0,
+          "total": 6
+        },
+        "ADDRESS": {
+          "correct": 12,
+          "total": 12
+        }
+      },
+      "exact_after_rules": 24,
+      "prepared_by_group": {
+        "probe-date_only": 6,
+        "probe-single": 6,
+        "probe-range": 6,
+        "probe-free_range": 6
+      }
+    },
+    "after": {
+      "raw": {
+        "intent_correct": 24,
+        "exact_entities": 0,
+        "exact_frames": 0,
+        "frame_accuracy": 0.0,
+        "entity_micro_f1": 0.5735294117647058
+      },
+      "roles": {
+        "EVENT_TYPE": {
+          "correct": 24,
+          "total": 24
+        },
+        "MODALITY": {
+          "correct": 12,
+          "total": 24
+        },
+        "EVENT_TITLE": {
+          "correct": 0,
+          "total": 24
+        },
+        "LOCATION": {
+          "correct": 0,
+          "total": 24
+        },
+        "DATE": {
+          "correct": 24,
+          "total": 24
+        },
+        "REASON": {
+          "correct": 0,
+          "total": 24
+        },
+        "END_DATE": {
+          "correct": 0,
+          "total": 12
+        },
+        "AVAILABILITY": {
+          "correct": 6,
+          "total": 6
+        },
+        "ADDRESS": {
+          "correct": 12,
+          "total": 12
+        }
+      },
+      "exact_after_rules": 24,
+      "prepared_by_group": {
+        "probe-date_only": 6,
+        "probe-single": 6,
+        "probe-range": 6,
+        "probe-free_range": 6
+      }
+    }
+  },
+  "activated": false,
+  "test_evaluated": false,
+  "holdout_evaluated": false
+}

@@ -1,0 +1,190 @@
+{
+  "scope": "Local weak validation. No human evaluation, test reuse or deployment.",
+  "selection": {
+    "baseline": "curated-0e944b7ee9e7347c",
+    "candidate": "curated-7cce87f1527a96d4",
+    "data": {
+      "file": "development-7cce87f1527a96d4.jsonl",
+      "sha256": "7cce87f1527a96d405238b9f8ec38af564b82d2c27f955a9c1bc83b2bb93e952",
+      "rows": 1227
+    },
+    "selected": true
+  },
+  "excluded": {
+    "ambiguous_or_complex": 2570,
+    "unclear_times": 28,
+    "repeated_slot": 74,
+    "unsupported_vote": 278
+  },
+  "models": {
+    "curated-0e944b7ee9e7347c": {
+      "input_sha256": "0e944b7ee9e7347c550a3a42f7f8e57020db1648204960910d72947294106ea7",
+      "split_counts": {
+        "train": 1034,
+        "validation": 139,
+        "test": 0
+      },
+      "configuration": {
+        "architectures": [
+          "bigru_drop01",
+          "bigru_drop03",
+          "bilstm_drop01"
+        ],
+        "max_epochs": 3,
+        "batch_size": 32,
+        "learning_rate": 0.006,
+        "candidate_configurations": [
+          {
+            "name": "bigru_drop01",
+            "architecture": "bigru",
+            "word_dropout": 0.1
+          },
+          {
+            "name": "bigru_drop03",
+            "architecture": "bigru",
+            "word_dropout": 0.3
+          },
+          {
+            "name": "bilstm_drop01",
+            "architecture": "bilstm",
+            "word_dropout": 0.1
+          }
+        ],
+        "clip": 1.0,
+        "tokenizer": "word and character fitted only on train"
+      },
+      "validation_mean_loss": {
+        "bigru_drop01": 2.0768304262229864,
+        "bigru_drop03": 2.1545918814569927,
+        "bilstm_drop01": 2.2496914675767474
+      },
+      "selected_configuration": "bigru_drop01",
+      "selected_seed": 505,
+      "calibration": {
+        "temperature": 1.0,
+        "grid": [
+          0.5,
+          0.75,
+          1.0,
+          1.5,
+          2.0,
+          3.0
+        ],
+        "validation_nll_before": 1.3472824096679688,
+        "validation_nll_after": 1.3472824096679688
+      },
+      "test_weak_agreement": null,
+      "hybrid": {
+        "crf_sha256": "e6062068e302868288c321f59258c69a4cdd38d4d1cf50c5910f54e7cac54e18",
+        "scope": "Weak validation only. No evaluation of test or blind examples.",
+        "input_sha256": "0e944b7ee9e7347c550a3a42f7f8e57020db1648204960910d72947294106ea7",
+        "baseline_sha256": "7b56912cd473a16c462a3099c4952c32d1160741eab26724a082603c9c9602bf",
+        "train": 1034,
+        "validation": 139,
+        "neural": {
+          "intent_correct": 93,
+          "exact_entities": 57,
+          "exact_frames": 29,
+          "frame_accuracy": 0.20863309352517986,
+          "entity_micro_f1": 0.6143790849673203
+        },
+        "neural_intent_crf_entities": {
+          "intent_correct": 93,
+          "exact_entities": 93,
+          "exact_frames": 64,
+          "frame_accuracy": 0.460431654676259,
+          "entity_micro_f1": 0.9106529209621993
+        },
+        "invalid_crf_neural_fallbacks": 0
+      },
+      "parity": {
+        "scope": "validation-only batch-one unpadded CPU parity; not activation approval",
+        "examples": 3,
+        "token_lengths": [
+          15,
+          24,
+          33
+        ],
+        "atol": 1e-05,
+        "rtol": 1e-05,
+        "max_absolute_error": 1.9073486328125e-06,
+        "intent_and_bio_decisions_match": true,
+        "onnx_sha256": "e24ec8c84d6310eef88088c362068c4b281419e34f4863269970c6b3644d8a31",
+        "opset": 17,
+        "torch": "2.15.0+cpu",
+        "onnx": "1.23.2",
+        "onnxruntime": "1.32.0",
+        "weights": "7b56912cd473a16c462a3099c4952c32d1160741eab26724a082603c9c9602bf"
+      },
+      "validation_support": {
+        "CHECK_AVAILABILITY": 15,
+        "CREATE_EVENT": 67,
+        "QUERY_EVENTS": 43,
+        "UPDATE_EVENT": 14
+      }
+    },
+    "curated-7cce87f1527a96d4": {
+      "input_sha256": "7cce87f1527a96d405238b9f8ec38af564b82d2c27f955a9c1bc83b2bb93e952",
+      "selected_configuration": "bigru_drop01",
+      "selected_seed": 505,
+      "calibration": {
+        "temperature": 1.0,
+        "validation_nll_after": 1.0726238489151
+      },
+      "split_counts": {
+        "train": 1088,
+        "validation": 139,
+        "test": 0
+      },
+      "test_weak_agreement": null,
+      "hybrid": {
+        "crf_sha256": "eb2b7351780163f9b5b599c143898f5099d03089cb32387da69a17f66e9ad959",
+        "scope": "Weak validation only. No evaluation of test or blind examples.",
+        "input_sha256": "7cce87f1527a96d405238b9f8ec38af564b82d2c27f955a9c1bc83b2bb93e952",
+        "baseline_sha256": "7cf5f874b3b4393f181f88e85337b987e586cee2d9cd73cf3e645425c2c675c3",
+        "train": 1088,
+        "validation": 139,
+        "neural": {
+          "intent_correct": 103,
+          "exact_entities": 57,
+          "exact_frames": 42,
+          "frame_accuracy": 0.302158273381295,
+          "entity_micro_f1": 0.5961945031712473
+        },
+        "neural_intent_crf_entities": {
+          "intent_correct": 103,
+          "exact_entities": 101,
+          "exact_frames": 77,
+          "frame_accuracy": 0.5539568345323741,
+          "entity_micro_f1": 0.9272419627749577
+        },
+        "invalid_crf_neural_fallbacks": 0
+      },
+      "parity": {
+        "scope": "validation-only batch-one unpadded CPU parity; not activation approval",
+        "examples": 3,
+        "token_lengths": [
+          15,
+          24,
+          33
+        ],
+        "atol": 1e-05,
+        "rtol": 1e-05,
+        "max_absolute_error": 1.9073486328125e-06,
+        "intent_and_bio_decisions_match": true,
+        "onnx_sha256": "12133dcc497312d3b6b3d13d59c9c385861e493ad0542f92de8d9657c00f308f",
+        "opset": 17,
+        "torch": "2.15.0+cpu",
+        "onnx": "1.23.2",
+        "onnxruntime": "1.32.0",
+        "weights": "7cf5f874b3b4393f181f88e85337b987e586cee2d9cd73cf3e645425c2c675c3"
+      },
+      "validation_support": {
+        "CHECK_AVAILABILITY": 15,
+        "CREATE_EVENT": 67,
+        "QUERY_EVENTS": 43,
+        "UPDATE_EVENT": 14
+      }
+    }
+  }
+}

@@ -1,0 +1,92 @@
+{
+  "Denied": [
+    [
+      "deny",
+      "denied"
+    ]
+  ],
+  "Invalid": [
+    [
+      "open",
+      "opened"
+    ],
+    [
+      "bad",
+      "invalid"
+    ]
+  ],
+  "Conflict": [
+    [
+      "open",
+      "opened"
+    ],
+    [
+      "insert",
+      "stored"
+    ],
+    [
+      "race",
+      "conflict"
+    ]
+  ],
+  "Replaced": [
+    [
+      "open",
+      "opened"
+    ],
+    [
+      "insert",
+      "stored"
+    ],
+    [
+      "replace",
+      "replaced"
+    ]
+  ],
+  "Locked": [
+    [
+      "open",
+      "opened"
+    ],
+    [
+      "insert",
+      "stored"
+    ],
+    [
+      "lock",
+      "locked"
+    ]
+  ],
+  "Late": [
+    [
+      "open",
+      "opened"
+    ],
+    [
+      "late",
+      "late"
+    ]
+  ],
+  "Closed": [
+    [
+      "open",
+      "opened"
+    ],
+    [
+      "insert",
+      "stored"
+    ],
+    [
+      "load",
+      "loaded"
+    ],
+    [
+      "erase",
+      "erased"
+    ],
+    [
+      "close",
+      "closed"
+    ]
+  ]
+}

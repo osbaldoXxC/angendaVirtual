@@ -1,0 +1,58 @@
+{
+  "Denied": [
+    [
+      "reject",
+      "denied"
+    ]
+  ],
+  "Failed": [
+    [
+      "capture",
+      "saved"
+    ],
+    [
+      "background",
+      "locked"
+    ],
+    [
+      "unreadable",
+      "failed"
+    ]
+  ],
+  "Lost": [
+    [
+      "capture",
+      "saved"
+    ],
+    [
+      "background",
+      "locked"
+    ],
+    [
+      "restore",
+      "restored"
+    ],
+    [
+      "regress",
+      "lost"
+    ]
+  ],
+  "Removed": [
+    [
+      "capture",
+      "saved"
+    ],
+    [
+      "background",
+      "locked"
+    ],
+    [
+      "restore",
+      "restored"
+    ],
+    [
+      "remove",
+      "removed"
+    ]
+  ]
+}

@@ -1,0 +1,168 @@
+{
+  "pagination": [
+    {
+      "state": {
+        "phase": "initial",
+        "rows": 0,
+        "cursor": false,
+        "denied": false
+      }
+    },
+    {
+      "action": "firstPage",
+      "state": {
+        "phase": "ready",
+        "rows": 1,
+        "cursor": true,
+        "denied": false
+      }
+    },
+    {
+      "action": "more",
+      "state": {
+        "phase": "pending",
+        "rows": 1,
+        "cursor": true,
+        "denied": false
+      }
+    },
+    {
+      "action": "malformed",
+      "state": {
+        "phase": "error",
+        "rows": 1,
+        "cursor": true,
+        "denied": false
+      }
+    },
+    {
+      "action": "retry",
+      "state": {
+        "phase": "retrying",
+        "rows": 1,
+        "cursor": true,
+        "denied": false
+      }
+    },
+    {
+      "action": "lastPage",
+      "state": {
+        "phase": "complete",
+        "rows": 2,
+        "cursor": false,
+        "denied": false
+      }
+    }
+  ],
+  "stale": [
+    {
+      "state": {
+        "phase": "initial",
+        "rows": 0,
+        "cursor": false,
+        "denied": false
+      }
+    },
+    {
+      "action": "firstPage",
+      "state": {
+        "phase": "ready",
+        "rows": 1,
+        "cursor": true,
+        "denied": false
+      }
+    },
+    {
+      "action": "more",
+      "state": {
+        "phase": "pending",
+        "rows": 1,
+        "cursor": true,
+        "denied": false
+      }
+    },
+    {
+      "action": "refresh",
+      "state": {
+        "phase": "reloading",
+        "rows": 0,
+        "cursor": false,
+        "denied": false
+      }
+    },
+    {
+      "action": "lateUnauthorized",
+      "state": {
+        "phase": "discarded",
+        "rows": 0,
+        "cursor": false,
+        "denied": false
+      }
+    },
+    {
+      "action": "replacement",
+      "state": {
+        "phase": "fresh",
+        "rows": 1,
+        "cursor": false,
+        "denied": false
+      }
+    }
+  ],
+  "unauthorizedRead": [
+    {
+      "state": {
+        "phase": "initial",
+        "rows": 0,
+        "cursor": false,
+        "denied": false
+      }
+    },
+    {
+      "action": "unauthorized",
+      "state": {
+        "phase": "expired",
+        "rows": 0,
+        "cursor": false,
+        "denied": true
+      }
+    }
+  ],
+  "recovery": [
+    {
+      "state": {
+        "phase": "initial",
+        "rows": 0,
+        "cursor": false,
+        "denied": false
+      }
+    },
+    {
+      "action": "unavailable",
+      "state": {
+        "phase": "offline",
+        "rows": 0,
+        "cursor": false,
+        "denied": false
+      }
+    },
+    {
+      "action": "retryInitial",
+      "state": {
+        "phase": "recovering",
+        "rows": 0,
+        "cursor": false,
+        "denied": false
+      }
+    },
+    {
+      "action": "emptyPage",
+      "state": {
+        "phase": "empty",
+        "rows": 0,
+        "cursor": false,
+        "denied": false
+      }
+    }
+  ]
+}

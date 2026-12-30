@@ -1,0 +1,3 @@
+{"campos_mencionados": {"periodo": "AM"}, "contexto": "pregunta_am_pm", "funcion_turno": "precisar_periodo", "human_reviewed": false, "id": "S021", "origen": "sintetico", "texto": "Tempranito, por la mañana"}
+{"campos_mencionados": {"periodo": "PM"}, "contexto": "pregunta_am_pm", "funcion_turno": "precisar_periodo", "human_reviewed": false, "id": "S025", "origen": "sintetico", "texto": "Por la noche, porfa"}
+{"campos_mencionados": {"periodo": "AM"}, "contexto": "pregunta_am_pm", "funcion_turno": "precisar_periodo", "human_reviewed": false, "id": "S026", "origen": "sintetico", "texto": "Antes de mediodía"}

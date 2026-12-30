@@ -1,0 +1,268 @@
+{
+  "Invalid": [
+    [
+      "toInvalid",
+      "invalid"
+    ]
+  ],
+  "Expired": [
+    [
+      "toExpired",
+      "expired"
+    ]
+  ],
+  "Revoked": [
+    [
+      "toRevoked",
+      "revoked"
+    ]
+  ],
+  "Denied": [
+    [
+      "toDenied",
+      "denied"
+    ]
+  ],
+  "Existing": [
+    [
+      "toExisting",
+      "existing"
+    ]
+  ],
+  "Registered": [
+    [
+      "toRegistered",
+      "registered"
+    ]
+  ],
+  "Replayed": [
+    [
+      "toRegistered",
+      "registered"
+    ],
+    [
+      "toReplayed",
+      "replayed"
+    ]
+  ],
+  "KeyConflict": [
+    [
+      "toRegistered",
+      "registered"
+    ],
+    [
+      "toKeyConflict",
+      "keyConflict"
+    ]
+  ],
+  "Revoke": [
+    [
+      "toRegistered",
+      "registered"
+    ],
+    [
+      "toRevoke",
+      "revoke"
+    ]
+  ],
+  "Inactive": [
+    [
+      "toRegistered",
+      "registered"
+    ],
+    [
+      "toInactive",
+      "inactive"
+    ]
+  ],
+  "Disabled": [
+    [
+      "toRegistered",
+      "registered"
+    ],
+    [
+      "toDisabled",
+      "disabled"
+    ]
+  ],
+  "Ambiguous": [
+    [
+      "toRegistered",
+      "registered"
+    ],
+    [
+      "toAmbiguous",
+      "ambiguous"
+    ]
+  ],
+  "Silent": [
+    [
+      "toRegistered",
+      "registered"
+    ],
+    [
+      "toSilent",
+      "silent"
+    ]
+  ],
+  "Aborted": [
+    [
+      "toRegistered",
+      "registered"
+    ],
+    [
+      "toAborted",
+      "aborted"
+    ]
+  ],
+  "Stale": [
+    [
+      "toRegistered",
+      "registered"
+    ],
+    [
+      "toStale",
+      "stale"
+    ]
+  ],
+  "Duplicate": [
+    [
+      "toRegistered",
+      "registered"
+    ],
+    [
+      "toDuplicate",
+      "duplicate"
+    ]
+  ],
+  "Lost": [
+    [
+      "toRegistered",
+      "registered"
+    ],
+    [
+      "toLost",
+      "lost"
+    ]
+  ],
+  "DeviceChanged": [
+    [
+      "toRegistered",
+      "registered"
+    ],
+    [
+      "toDeviceChanged",
+      "deviceChanged"
+    ]
+  ],
+  "Accepted": [
+    [
+      "toRegistered",
+      "registered"
+    ],
+    [
+      "toAccepted",
+      "accepted"
+    ]
+  ],
+  "Rejected": [
+    [
+      "toRegistered",
+      "registered"
+    ],
+    [
+      "toRejected",
+      "rejected"
+    ]
+  ],
+  "Uncertain": [
+    [
+      "toRegistered",
+      "registered"
+    ],
+    [
+      "toUncertain",
+      "uncertain"
+    ]
+  ],
+  "Thrown": [
+    [
+      "toRegistered",
+      "registered"
+    ],
+    [
+      "toThrown",
+      "thrown"
+    ]
+  ],
+  "Receipt": [
+    [
+      "toRegistered",
+      "registered"
+    ],
+    [
+      "toAccepted",
+      "accepted"
+    ],
+    [
+      "toReceipt",
+      "receipt"
+    ]
+  ],
+  "Pending": [
+    [
+      "toRegistered",
+      "registered"
+    ],
+    [
+      "toAccepted",
+      "accepted"
+    ],
+    [
+      "toPending",
+      "pending"
+    ]
+  ],
+  "ReceiptFailure": [
+    [
+      "toRegistered",
+      "registered"
+    ],
+    [
+      "toAccepted",
+      "accepted"
+    ],
+    [
+      "toReceiptFailure",
+      "receiptFailure"
+    ]
+  ],
+  "ChangedTicket": [
+    [
+      "toRegistered",
+      "registered"
+    ],
+    [
+      "toAccepted",
+      "accepted"
+    ],
+    [
+      "toChangedTicket",
+      "changedTicket"
+    ]
+  ],
+  "Final": [
+    [
+      "toRegistered",
+      "registered"
+    ],
+    [
+      "toAccepted",
+      "accepted"
+    ],
+    [
+      "toFinal",
+      "final"
+    ]
+  ]
+}

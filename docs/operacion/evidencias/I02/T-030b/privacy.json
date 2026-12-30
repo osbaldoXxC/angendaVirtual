@@ -1,0 +1,48 @@
+{
+  "Enabled": [
+    [
+      "defaults",
+      "enabled"
+    ]
+  ],
+  "Allowed": [
+    [
+      "optIn",
+      "chosen"
+    ],
+    [
+      "enable",
+      "allowed"
+    ]
+  ],
+  "Paused": [
+    [
+      "pause",
+      "paused"
+    ]
+  ],
+  "Playing": [
+    [
+      "resume",
+      "playing"
+    ]
+  ],
+  "Stopped": [
+    [
+      "stop",
+      "stopped"
+    ]
+  ],
+  "Disabled": [
+    [
+      "disable",
+      "disabled"
+    ]
+  ],
+  "Notice": [
+    [
+      "unavailable",
+      "notice"
+    ]
+  ]
+}

@@ -1,0 +1,72 @@
+{
+  "Invalid": [
+    [
+      "invalid",
+      "invalid"
+    ]
+  ],
+  "Failed": [
+    [
+      "register",
+      "registered"
+    ],
+    [
+      "bad",
+      "failed"
+    ]
+  ],
+  "Idle": [
+    [
+      "register",
+      "registered"
+    ],
+    [
+      "provision",
+      "prepared"
+    ],
+    [
+      "resume",
+      "idle"
+    ]
+  ],
+  "Complete": [
+    [
+      "register",
+      "registered"
+    ],
+    [
+      "provision",
+      "prepared"
+    ],
+    [
+      "purge",
+      "marked"
+    ],
+    [
+      "confirm",
+      "complete"
+    ]
+  ],
+  "Clean": [
+    [
+      "register",
+      "registered"
+    ],
+    [
+      "provision",
+      "prepared"
+    ],
+    [
+      "purge",
+      "marked"
+    ],
+    [
+      "blocked",
+      "pending"
+    ],
+    [
+      "retry",
+      "clean"
+    ]
+  ]
+}

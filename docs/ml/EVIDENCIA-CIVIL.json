@@ -1,0 +1,130 @@
+{
+  "scope": "Synthetic civil development only. No deployment or owner approval.",
+  "baseline_sha256": "c7910bb377e084b3243b565ae60527c78fe3dd48ac0a26930fe78836c3104382",
+  "previous_creation_end_dates": 3,
+  "added": 36,
+  "excluded": 0,
+  "added_sha256": "db3f60991eb4493e9abc3173d90dc2d215c32c820863cbb904cb4bd68a69d3d8",
+  "methods": [
+    "civil-template-es-v1"
+  ],
+  "groups": 3,
+  "roles": {
+    "EVENT_TITLE": 36,
+    "DATE": 36,
+    "END_DATE": 24,
+    "EVENT_TYPE": 36,
+    "REASON": 36,
+    "LOCATION": 36,
+    "MODALITY": 36,
+    "AVAILABILITY": 18
+  },
+  "development": {
+    "scope": "Weak validation and synthetic diagnostics only. No activation.",
+    "input_sha256": "4842dc9febaf6754fc772977b2ceb3edaa81599d5103543954611a318984b340",
+    "crf_directory": "entities-4842dc9febaf6754-r1",
+    "crf_sha256": "7e4031259ca2b2ff8407ba1e48a4ca5d4f919f3ccbb1af887c8443975f22abca",
+    "crf_input_sha256": "4842dc9febaf6754fc772977b2ceb3edaa81599d5103543954611a318984b340",
+    "validation_sha256": "771756418433992eafbf8b20e0a7d3c2f815cf5adda14d0db8df5bb172486c86",
+    "crf_comparison": {
+      "entities-4842dc9febaf6754-r1": {
+        "intent_correct": 130,
+        "exact_entities": 44,
+        "exact_frames": 44,
+        "frame_accuracy": 0.31654676258992803,
+        "entity_micro_f1": 0.7713004484304933
+      }
+    },
+    "torch": "2.15.0+cpu",
+    "training": {
+      "seed": 505,
+      "epochs": 20,
+      "selected_epoch": 20,
+      "features": 20459,
+      "temperature": 0.75,
+      "validation_nll": 0.17391344904899597,
+      "calibrated_validation_nll": 0.158767968416214,
+      "configuration": {
+        "profile": "prefix",
+        "balance": true,
+        "epochs": 20,
+        "fixed": true,
+        "seed": 505,
+        "feature_dropout": 0.25,
+        "refusal_weight": 1.0
+      }
+    },
+    "train_count": 2149,
+    "validation_count": 139,
+    "validation_frames": {
+      "intent_correct": 130,
+      "exact_entities": 44,
+      "exact_frames": 44,
+      "frame_accuracy": 0.31654676258992803,
+      "entity_micro_f1": 0.7713004484304933
+    },
+    "false_refusals": 7,
+    "diagnostics": {
+      "correct": 33,
+      "samples": 56,
+      "correct_by_intent": {
+        "ACKNOWLEDGE_EVENT": 2,
+        "ADD_COMMENT": 2,
+        "APPROVE_CHANGE_REQUEST": 0,
+        "ASSIGN_EVENT": 1,
+        "CANCEL_EVENT": 2,
+        "CHECK_AVAILABILITY": 2,
+        "COMPLETE_EVENT": 2,
+        "CONFIRM_ACTION": 1,
+        "CREATE_EVENT": 2,
+        "DELETE_EVENT": 1,
+        "DELETE_OWN_COMMENT": 1,
+        "EDIT_OWN_COMMENT": 1,
+        "OUT_OF_SCOPE": 2,
+        "PROVIDE_INFORMATION": 0,
+        "QUERY_CHANGE_REQUESTS": 0,
+        "QUERY_EVENTS": 2,
+        "REASSIGN_EVENT": 1,
+        "REJECT_ACTION": 1,
+        "REJECT_CHANGE_REQUEST": 1,
+        "REMOVE_ASSIGNEE": 2,
+        "RESCHEDULE_EVENT": 0,
+        "RESTORE_EVENT": 2,
+        "SET_REMINDER": 1,
+        "SET_VISIBILITY": 1,
+        "SHARE_EVENT": 1,
+        "UPDATE_CHANGE_REQUEST": 0,
+        "UPDATE_EVENT": 2,
+        "WITHDRAW_CHANGE_REQUEST": 0
+      },
+      "rejection_cases": 12,
+      "neural_refusals": 11,
+      "guarded_refusals": 12
+    },
+    "probe_sha256": "3c0656075d3a664826efbc6d1fed1cb9d6009cb7f05f741daffee53367753537",
+    "exports": {
+      "intent.onnx": {
+        "bytes": 2291585,
+        "validation_examples": 139,
+        "changed_intents": 0,
+        "max_logit_error": 7.62939453125e-06
+      },
+      "intent.int8.onnx": {
+        "bytes": 573797,
+        "validation_examples": 139,
+        "changed_intents": 0,
+        "max_logit_error": 0.06264972686767578
+      }
+    },
+    "artifacts": {
+      "intent.int8.onnx": "b4c0d50dfe2d942357f04a9ee6007d16a9c5563e26378c7b94487a68a84bca5a",
+      "intent.onnx": "e4327d473a3cc3c4b3d53b6798e2f9809b3a9d1389c7a66fc1742a0ba86de871",
+      "subwords.json": "613b494a0560ec0631ac3ac21dcac649e4601b7d57cce81feb0a1ff11d9e6a8f",
+      "subwords.npz": "0a43951a1a05197bcaaec1064d1fa7c0afb11b4733e27deab6506201a4ea65dc"
+    },
+    "test_evaluated": false,
+    "holdout_evaluated": false,
+    "activated": false,
+    "directory": "subword-122bc5f46d5ae25a"
+  }
+}

@@ -1,0 +1,62 @@
+{
+  "Rejected": [
+    [
+      "invalidPath",
+      "rejected"
+    ]
+  ],
+  "Unknown": [
+    [
+      "invalidRead",
+      "unknown"
+    ]
+  ],
+  "ConditionalResult": [
+    [
+      "conditional",
+      "conditionalResult"
+    ]
+  ],
+  "Refused": [
+    [
+      "write",
+      "refused"
+    ]
+  ],
+  "Listed": [
+    [
+      "list",
+      "listed"
+    ]
+  ],
+  "Retrieved": [
+    [
+      "read",
+      "retrieved"
+    ]
+  ],
+  "Expired": [
+    [
+      "parallel",
+      "refreshing"
+    ],
+    [
+      "deny",
+      "expired"
+    ]
+  ],
+  "Retried": [
+    [
+      "parallel",
+      "refreshing"
+    ],
+    [
+      "renew",
+      "ready"
+    ],
+    [
+      "retryReads",
+      "retried"
+    ]
+  ]
+}

@@ -1,0 +1,44 @@
+{
+  "BadCursor": [
+    [
+      "trybadCursor",
+      "badCursor"
+    ]
+  ],
+  "Page": [
+    [
+      "load",
+      "page"
+    ]
+  ],
+  "Last": [
+    [
+      "load",
+      "page"
+    ],
+    [
+      "thenlast",
+      "last"
+    ]
+  ],
+  "Removed": [
+    [
+      "load",
+      "page"
+    ],
+    [
+      "thenremoved",
+      "removed"
+    ]
+  ],
+  "Revoked": [
+    [
+      "load",
+      "page"
+    ],
+    [
+      "thenrevoked",
+      "revoked"
+    ]
+  ]
+}

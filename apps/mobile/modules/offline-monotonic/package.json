@@ -1,0 +1,8 @@
+{
+  "name": "agenda-offline-monotonic-candidate",
+  "version": "0.0.0",
+  "private": true,
+  "peerDependencies": {
+    "expo": "*"
+  }
+}

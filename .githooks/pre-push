@@ -1,0 +1,4 @@
+#!/bin/sh
+# Pre-push gate: run full verification before any push
+# Bypass only for emergencies: git push --no-verify (human only)
+pnpm verify

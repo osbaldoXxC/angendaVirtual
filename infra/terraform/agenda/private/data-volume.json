@@ -1,0 +1,39 @@
+{
+  "AWSTemplateFormatVersion": "2010-09-09",
+  "Parameters": {
+    "ActiveZone": { "Type": "String", "AllowedPattern": "use1-az[0-9]+" },
+    "StandbyZone": { "Type": "String", "AllowedPattern": "use1-az[0-9]+" }
+  },
+  "Rules": {
+    "DistinctZones": {
+      "Assertions": [
+        {
+          "Assert": {
+            "Fn::Not": [
+              { "Fn::Equals": [{ "Ref": "ActiveZone" }, { "Ref": "StandbyZone" }] }
+            ]
+          },
+          "AssertDescription": "Use different Availability Zones."
+        }
+      ]
+    }
+  },
+  "Resources": {
+    "Postgres": {
+      "Type": "AWS::EC2::Volume",
+      "DeletionPolicy": "Retain",
+      "UpdateReplacePolicy": "Retain",
+      "Properties": {
+        "AvailabilityZoneId": { "Ref": "ActiveZone" },
+        "VolumeType": "gp3",
+        "Size": 10,
+        "Encrypted": true,
+        "MultiAvailabilityZoneConfiguration": {
+          "ConfigurationType": "multi-az-1",
+          "StandbyAvailabilityZones": [{ "AvailabilityZoneId": { "Ref": "StandbyZone" } }]
+        }
+      }
+    }
+  },
+  "Outputs": { "VolumeId": { "Value": { "Ref": "Postgres" } } }
+}

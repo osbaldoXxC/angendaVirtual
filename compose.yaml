@@ -1,0 +1,17 @@
+services:
+  verify:
+    build:
+      context: .
+    network_mode: none
+    environment:
+      XDG_DATA_HOME: /tmp
+    read_only: true
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    tmpfs:
+      - /tmp
+      - /workspace/node_modules/.vite-temp:mode=1777
+      - /workspace/node_modules/.vitest-cache:mode=1777
+      - /workspace/apps/backend/node_modules/.vite-temp:mode=1777

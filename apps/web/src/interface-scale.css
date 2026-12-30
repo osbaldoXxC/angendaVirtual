@@ -1,0 +1,11 @@
+/* Scale rem-based type and controls together, relative to the browser preference. */
+@media (min-width: 768px) {
+  html:has(#app-startup, .agenda-app) {
+    font-size: 106.25%;
+  }
+}
+@media (min-width: 1200px) {
+  html:has(#app-startup, .agenda-app) {
+    font-size: 112.5%;
+  }
+}

@@ -1,0 +1,144 @@
+{
+  "Misconfigured": [
+    [
+      "toMisconfigured",
+      "misconfigured"
+    ]
+  ],
+  "Invalid": [
+    [
+      "toInvalid",
+      "invalid"
+    ]
+  ],
+  "Rejected": [
+    [
+      "toRejected",
+      "rejected"
+    ]
+  ],
+  "Server": [
+    [
+      "toServer",
+      "server"
+    ]
+  ],
+  "Network": [
+    [
+      "toNetwork",
+      "network"
+    ]
+  ],
+  "Large": [
+    [
+      "toLarge",
+      "large"
+    ]
+  ],
+  "Malformed": [
+    [
+      "toMalformed",
+      "malformed"
+    ]
+  ],
+  "NoBody": [
+    [
+      "toNoBody",
+      "noBody"
+    ]
+  ],
+  "NoTicket": [
+    [
+      "toNoTicket",
+      "noTicket"
+    ]
+  ],
+  "BadTicket": [
+    [
+      "toBadTicket",
+      "badTicket"
+    ]
+  ],
+  "Error": [
+    [
+      "toError",
+      "error"
+    ]
+  ],
+  "Accepted": [
+    [
+      "toAccepted",
+      "accepted"
+    ]
+  ],
+  "Ok": [
+    [
+      "toAccepted",
+      "accepted"
+    ],
+    [
+      "toOk",
+      "ok"
+    ]
+  ],
+  "Pending": [
+    [
+      "toAccepted",
+      "accepted"
+    ],
+    [
+      "toPending",
+      "pending"
+    ]
+  ],
+  "InvalidReceipt": [
+    [
+      "toAccepted",
+      "accepted"
+    ],
+    [
+      "toInvalidReceipt",
+      "invalidReceipt"
+    ]
+  ],
+  "Unknown": [
+    [
+      "toAccepted",
+      "accepted"
+    ],
+    [
+      "toUnknown",
+      "unknown"
+    ]
+  ],
+  "Lost": [
+    [
+      "toAccepted",
+      "accepted"
+    ],
+    [
+      "toLost",
+      "lost"
+    ]
+  ],
+  "MalformedReceipt": [
+    [
+      "toAccepted",
+      "accepted"
+    ],
+    [
+      "toMalformedReceipt",
+      "malformedReceipt"
+    ]
+  ],
+  "RetryDenied": [
+    [
+      "toAccepted",
+      "accepted"
+    ],
+    [
+      "toRetryDenied",
+      "retryDenied"
+    ]
+  ]
+}

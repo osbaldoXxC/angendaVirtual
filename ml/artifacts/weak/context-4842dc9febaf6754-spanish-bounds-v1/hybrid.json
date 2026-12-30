@@ -1,0 +1,6 @@
+{
+  "input_sha256": "4842dc9febaf6754fc772977b2ceb3edaa81599d5103543954611a318984b340",
+  "crf_sha256": "fcbbbc5b525ac60c7e7d990efdee447ce9d7c29c77c91366a0adb557fa0dc83e",
+  "profile": "spanish-bounds-v1",
+  "train": 2149
+}

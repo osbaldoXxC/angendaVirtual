@@ -1,0 +1,56 @@
+{
+  "Anonymous": [
+    [
+      "withoutCookie",
+      "anonymous"
+    ]
+  ],
+  "Ambiguous": [
+    [
+      "conflictingCredentials",
+      "ambiguous"
+    ]
+  ],
+  "Expired": [
+    [
+      "expiredSession",
+      "expired"
+    ]
+  ],
+  "Offline": [
+    [
+      "databaseFailure",
+      "offline"
+    ]
+  ],
+  "Empty": [
+    [
+      "openSession",
+      "identified"
+    ],
+    [
+      "readEmpty",
+      "empty"
+    ]
+  ],
+  "Missing": [
+    [
+      "openSession",
+      "identified"
+    ],
+    [
+      "readMissing",
+      "missing"
+    ]
+  ],
+  "Revoked": [
+    [
+      "openSession",
+      "identified"
+    ],
+    [
+      "loseSession",
+      "revoked"
+    ]
+  ]
+}

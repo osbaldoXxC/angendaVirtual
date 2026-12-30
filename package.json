@@ -1,0 +1,34 @@
+{
+  "name": "agenda-virtual",
+  "private": true,
+  "engines": {
+    "node": ">=24.22.3 <25"
+  },
+  "packageManager": "pnpm@11.25.0",
+  "scripts": {
+    "prepare": "git config core.hooksPath .githooks",
+    "verify": "pnpm typecheck && pnpm lint && pnpm test",
+    "typecheck": "tsc --noEmit",
+    "lint": "eslint .",
+    "format:check": "prettier --check --end-of-line auto package.json pnpm-workspace.yaml tsconfig.json eslint.config.mjs vitest.config.mjs vitest.full-coverage.config.mjs coverage.config.mjs apps packages tests experiments .github compose.yaml",
+    "test": "pnpm test:vitest && pnpm test:node",
+    "test:vitest": "vitest run",
+    "test:node": "node --test --test-concurrency=3 apps/web/tests/*.test.cjs",
+    "test:e2e": "node --test apps/web/tests/nlu-conversation.test.cjs",
+    "test:coverage": "vitest run --coverage",
+    "test:integration": "vitest run --config apps/backend/vitest.integration.config.mjs",
+    "test:integration:coverage": "vitest run --config apps/backend/vitest.integration.config.mjs --coverage",
+    "test:coverage:all": "vitest run --config vitest.full-coverage.config.mjs --coverage"
+  },
+  "devDependencies": {
+    "@types/node": "24.19.4",
+    "@vitest/coverage-istanbul": "5.1.1",
+    "@vitest/coverage-v8": "5.1.1",
+    "eslint": "10.15.0",
+    "prettier": "3.10.1",
+    "typescript": "6.0.3",
+    "typescript-eslint": "8.73.0",
+    "vitest": "5.1.1"
+  },
+  "type": "module"
+}

@@ -1,0 +1,129 @@
+{
+  "scope": "Train-only literal dialogue roles. Context is mandatory. No action, activation or approval.",
+  "baseline_sha256": "c7910bb377e084b3243b565ae60527c78fe3dd48ac0a26930fe78836c3104382",
+  "annotation_method": "dialogue-answer-es-v1",
+  "added": 43,
+  "families": {
+    "dialogo_confirmacion:02": 10,
+    "dialogo_confirmacion:03": 15,
+    "dialogo_confirmacion:07": 18
+  },
+  "skipped": {
+    "dialogo_confirmacion:02": 2
+  },
+  "added_sha256": "3a6a73a567e0a704f4f26d97839708a1f032ef05e29a58f2977aa6cb22eb70ec",
+  "roles": {
+    "EVENT_REFERENCE": 10,
+    "LOCATION": 15,
+    "ADDRESS": 15,
+    "REASON": 18
+  },
+  "development": {
+    "scope": "Weak validation and synthetic diagnostics only. No activation.",
+    "input_sha256": "03a999881f8498610d0791be4f27509f79e3907f904b09bf66933a90fc4bef8e",
+    "crf_directory": "entities-03a999881f849861-r1",
+    "crf_sha256": "688e0abf6381632c0e1ce689eea459a58e0af53cb80cc130c11554ef3a49597c",
+    "crf_input_sha256": "03a999881f8498610d0791be4f27509f79e3907f904b09bf66933a90fc4bef8e",
+    "validation_sha256": "771756418433992eafbf8b20e0a7d3c2f815cf5adda14d0db8df5bb172486c86",
+    "crf_comparison": {
+      "entities-03a999881f849861-r1": {
+        "intent_correct": 126,
+        "exact_entities": 36,
+        "exact_frames": 36,
+        "frame_accuracy": 0.2589928057553957,
+        "entity_micro_f1": 0.7255813953488373
+      }
+    },
+    "torch": "2.15.0+cpu",
+    "training": {
+      "seed": 505,
+      "epochs": 20,
+      "selected_epoch": 20,
+      "features": 19594,
+      "temperature": 1.0,
+      "validation_nll": 0.20735739171504974,
+      "calibrated_validation_nll": 0.20735739171504974,
+      "configuration": {
+        "profile": "prefix",
+        "balance": true,
+        "epochs": 20,
+        "fixed": true,
+        "seed": 505,
+        "feature_dropout": 0.25,
+        "refusal_weight": 1.0
+      }
+    },
+    "train_count": 2156,
+    "validation_count": 139,
+    "validation_frames": {
+      "intent_correct": 126,
+      "exact_entities": 36,
+      "exact_frames": 36,
+      "frame_accuracy": 0.2589928057553957,
+      "entity_micro_f1": 0.7255813953488373
+    },
+    "false_refusals": 12,
+    "diagnostics": {
+      "correct": 38,
+      "samples": 56,
+      "correct_by_intent": {
+        "ACKNOWLEDGE_EVENT": 2,
+        "ADD_COMMENT": 2,
+        "APPROVE_CHANGE_REQUEST": 0,
+        "ASSIGN_EVENT": 1,
+        "CANCEL_EVENT": 2,
+        "CHECK_AVAILABILITY": 2,
+        "COMPLETE_EVENT": 2,
+        "CONFIRM_ACTION": 2,
+        "CREATE_EVENT": 2,
+        "DELETE_EVENT": 1,
+        "DELETE_OWN_COMMENT": 1,
+        "EDIT_OWN_COMMENT": 1,
+        "OUT_OF_SCOPE": 2,
+        "PROVIDE_INFORMATION": 2,
+        "QUERY_CHANGE_REQUESTS": 1,
+        "QUERY_EVENTS": 2,
+        "REASSIGN_EVENT": 1,
+        "REJECT_ACTION": 1,
+        "REJECT_CHANGE_REQUEST": 1,
+        "REMOVE_ASSIGNEE": 2,
+        "RESCHEDULE_EVENT": 0,
+        "RESTORE_EVENT": 2,
+        "SET_REMINDER": 1,
+        "SET_VISIBILITY": 1,
+        "SHARE_EVENT": 1,
+        "UPDATE_CHANGE_REQUEST": 0,
+        "UPDATE_EVENT": 2,
+        "WITHDRAW_CHANGE_REQUEST": 1
+      },
+      "rejection_cases": 12,
+      "neural_refusals": 11,
+      "guarded_refusals": 12
+    },
+    "probe_sha256": "3c0656075d3a664826efbc6d1fed1cb9d6009cb7f05f741daffee53367753537",
+    "exports": {
+      "intent.onnx": {
+        "bytes": 2194705,
+        "validation_examples": 139,
+        "changed_intents": 0,
+        "max_logit_error": 0.0
+      },
+      "intent.int8.onnx": {
+        "bytes": 549577,
+        "validation_examples": 139,
+        "changed_intents": 0,
+        "max_logit_error": 0.061837196350097656
+      }
+    },
+    "artifacts": {
+      "intent.int8.onnx": "c755ce0ba8b94d599cb724ca9ac0b01deef3fbf52a4e378e4ae9ecaf38bf4536",
+      "intent.onnx": "8fbdb526c1de559c06db333c87d8065e8cf1e03d83dfc2824461c5e0bb47ebed",
+      "subwords.json": "78db0e8ec40e44c11c0f67b1fc9fc31bb9a4bcbbc593957894a2d3f5c486359d",
+      "subwords.npz": "fee7129aaaf9fb3cccd2475e7c70ddd24b75aa50ca3a3423e2bc2ddb8431c9c9"
+    },
+    "test_evaluated": false,
+    "holdout_evaluated": false,
+    "activated": false,
+    "directory": "subword-57260d5210e166f5"
+  }
+}

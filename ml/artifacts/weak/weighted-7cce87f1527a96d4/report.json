@@ -1,0 +1,53 @@
+{
+  "scope": "experimental weak validation; no test, holdout or activation",
+  "input_sha256": "7cce87f1527a96d405238b9f8ec38af564b82d2c27f955a9c1bc83b2bb93e952",
+  "selected_configuration": "bigru_drop01",
+  "selected_seed": 505,
+  "epochs": 3,
+  "best_epoch": 3,
+  "sampling": "train-only inverse square root class count capped at 5; replacement; fixed seed per epoch",
+  "train_count": 1088,
+  "validation_count": 139,
+  "validation_loss": 1.9006194656701396,
+  "calibration": {
+    "temperature": 0.75,
+    "validation_nll": 1.195534586906433
+  },
+  "crf_sha256": "eb2b7351780163f9b5b599c143898f5099d03089cb32387da69a17f66e9ad959",
+  "baseline": {
+    "neural": {
+      "intent_correct": 103,
+      "exact_entities": 57,
+      "exact_frames": 42,
+      "frame_accuracy": 0.302158273381295,
+      "entity_micro_f1": 0.5961945031712473
+    },
+    "neural_intent_crf_entities": {
+      "intent_correct": 103,
+      "exact_entities": 101,
+      "exact_frames": 77,
+      "frame_accuracy": 0.5539568345323741,
+      "entity_micro_f1": 0.9272419627749577
+    },
+    "invalid_crf_neural_fallbacks": 0
+  },
+  "challenger": {
+    "neural": {
+      "intent_correct": 103,
+      "exact_entities": 47,
+      "exact_frames": 43,
+      "frame_accuracy": 0.30935251798561153,
+      "entity_micro_f1": 0.6073752711496746
+    },
+    "neural_intent_crf_entities": {
+      "intent_correct": 103,
+      "exact_entities": 101,
+      "exact_frames": 79,
+      "frame_accuracy": 0.5683453237410072,
+      "entity_micro_f1": 0.9272419627749577
+    },
+    "invalid_crf_neural_fallbacks": 0
+  },
+  "test_evaluated": false,
+  "holdout_evaluated": false
+}

@@ -1,0 +1,66 @@
+{
+  "scope": "Synthetic development only. No activation or human approval.",
+  "baseline_sha256": "186917b90369cf64a5e5152bb41e91d3c43a00a4ad3498a5712e418067b375ae",
+  "input_sha256": "ccbecda22ccde263aa0267ed94446973fdb9c175f26788c4f0748e84eb0fdce4",
+  "probes_sha256": "4c30e586e4ae94aa3f7646e22ebd48f6a779c0b74ded1252afa08c329f3b1c8d",
+  "count": 24,
+  "comparisons": {
+    "bounds_augmented": {
+      "raw": {
+        "intent_correct": 24,
+        "exact_entities": 20,
+        "exact_frames": 20,
+        "frame_accuracy": 0.8333333333333334,
+        "entity_micro_f1": 0.9883720930232558
+      },
+      "roles": {
+        "DATE": {
+          "correct": 24,
+          "total": 24
+        },
+        "MODALITY": {
+          "correct": 24,
+          "total": 24
+        },
+        "LOCATION": {
+          "correct": 24,
+          "total": 24
+        },
+        "EVENT_TYPE": {
+          "correct": 24,
+          "total": 24
+        },
+        "EVENT_TITLE": {
+          "correct": 20,
+          "total": 24
+        },
+        "REASON": {
+          "correct": 24,
+          "total": 24
+        },
+        "END_DATE": {
+          "correct": 12,
+          "total": 12
+        },
+        "AVAILABILITY": {
+          "correct": 6,
+          "total": 6
+        },
+        "ADDRESS": {
+          "correct": 12,
+          "total": 12
+        }
+      },
+      "exact_after_rules": 24,
+      "prepared_by_group": {
+        "probe-date_only": 6,
+        "probe-single": 6,
+        "probe-range": 6,
+        "probe-free_range": 6
+      }
+    }
+  },
+  "test_evaluated": false,
+  "holdout_evaluated": false,
+  "activated": false
+}

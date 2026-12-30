@@ -1,0 +1,152 @@
+/* Placeholders reserve space without intercepting focus or pointer events. */
+.av-skeleton {
+  --bone: var(--ds-color-skeleton, #d9e3ef);
+  display: grid;
+  box-sizing: border-box;
+  pointer-events: none;
+  inline-size: 100%;
+  max-inline-size: 100%;
+  min-inline-size: 0;
+  gap: 1rem;
+  margin-block: 0.75rem;
+  text-align: start;
+  animation: av-skeleton-enter 0.15s ease 0.12s backwards;
+}
+.av-skeleton-label {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+.av-skeleton-row {
+  display: grid;
+  align-content: center;
+  gap: 0.45rem;
+  position: relative;
+  min-width: 0;
+  animation: av-skeleton-pulse 1.6s ease-in-out infinite alternate;
+}
+.av-skeleton-row:nth-child(2n) {
+  animation-delay: -0.45s;
+}
+.av-skeleton-row > span,
+.av-skeleton-row::before {
+  background: var(--bone);
+  border-radius: 0.4rem;
+  display: block;
+}
+.av-skeleton-row > span:first-child {
+  height: 0.85rem;
+  width: 60%;
+}
+.av-skeleton-row > span:last-child {
+  height: 0.62rem;
+  width: 39%;
+}
+.av-skeleton-row:nth-child(even) > span:first-child {
+  width: 78%;
+}
+.av-skeleton-row:nth-child(3) > span:last-child {
+  width: 48%;
+}
+.av-skeleton:is([data-shape="list"], [data-shape="session"]) .av-skeleton-row {
+  padding-inline-start: 3.1rem;
+  min-height: 2.4rem;
+}
+.av-skeleton:is([data-shape="list"], [data-shape="session"])
+  .av-skeleton-row::before {
+  content: "";
+  position: absolute;
+  inset-inline-start: 0;
+  top: 50%;
+  transform: translateY(-50%);
+  width: 2.3rem;
+  height: 2.3rem;
+  border-radius: 0.75rem;
+}
+.av-skeleton[data-shape="session"] {
+  width: min(80vw, 24rem);
+  margin: 2rem auto;
+}
+.av-skeleton[data-shape="detail"] .av-skeleton-row:not(:first-child) {
+  grid-template-columns: 25% 1fr;
+  align-items: center;
+}
+.av-skeleton[data-shape="detail"] .av-skeleton-row:not(:first-child) > span {
+  width: 88%;
+  height: 0.72rem;
+}
+.av-skeleton[data-shape="detail"]
+  .av-skeleton-row:nth-child(3)
+  > span:last-child {
+  width: 65%;
+}
+.av-skeleton[data-shape="chat"] .av-skeleton-row,
+.av-skeleton[data-shape="reply"] .av-skeleton-row {
+  width: min(72%, 26rem);
+  padding: 0.9rem;
+  box-sizing: border-box;
+  border-radius: 1rem 1rem 1rem 0.2rem;
+  background: color-mix(in srgb, var(--bone) 35%, transparent);
+}
+.av-skeleton[data-shape="chat"] .av-skeleton-row:nth-child(even) {
+  justify-self: end;
+  border-radius: 1rem 1rem 0.2rem 1rem;
+}
+.av-skeleton[data-shape="field"] .av-skeleton-row > span:first-child {
+  height: 2.4rem;
+  width: min(100%, 21rem);
+}
+.av-skeleton[data-shape="field"] .av-skeleton-row > span:last-child {
+  display: none;
+}
+.av-skeleton[data-shape="event"] {
+  margin: 0.25rem 0;
+  padding: 0.4rem;
+  border-inline-start: 3px solid var(--bone);
+  background: color-mix(in srgb, var(--bone) 24%, transparent);
+  border-radius: 0.4rem;
+}
+.av-skeleton[data-shape="event"] .av-skeleton-row > span {
+  height: 0.48rem;
+}
+.calendar-month .av-skeleton[data-shape="event"] {
+  padding: 0;
+  border: 0;
+}
+.calendar-month
+  .av-skeleton[data-shape="event"]
+  .av-skeleton-row
+  > span:last-child {
+  display: none;
+}
+@keyframes av-skeleton-enter {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+@keyframes av-skeleton-pulse {
+  from {
+    opacity: 0.62;
+  }
+  to {
+    opacity: 1;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .av-skeleton,
+  .av-skeleton-row {
+    animation: none;
+  }
+}
+@media (forced-colors: active) {
+  .av-skeleton-row > span,
+  .av-skeleton-row::before {
+    outline: 1px solid GrayText;
+  }
+}

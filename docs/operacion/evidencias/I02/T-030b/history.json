@@ -1,0 +1,64 @@
+{
+  "Error": [
+    [
+      "lookup",
+      "loading"
+    ],
+    [
+      "fail",
+      "error"
+    ]
+  ],
+  "Expired": [
+    [
+      "lookup",
+      "loading"
+    ],
+    [
+      "deny",
+      "expired"
+    ]
+  ],
+  "Empty": [
+    [
+      "lookup",
+      "loading"
+    ],
+    [
+      "empty",
+      "empty"
+    ]
+  ],
+  "Single": [
+    [
+      "lookup",
+      "loading"
+    ],
+    [
+      "single",
+      "single"
+    ]
+  ],
+  "Cleared": [
+    [
+      "lookup",
+      "loading"
+    ],
+    [
+      "first",
+      "ready"
+    ],
+    [
+      "moreRows",
+      "paging"
+    ],
+    [
+      "nextPage",
+      "paged"
+    ],
+    [
+      "reload",
+      "cleared"
+    ]
+  ]
+}

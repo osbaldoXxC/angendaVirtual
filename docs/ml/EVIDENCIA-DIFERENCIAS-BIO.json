@@ -1,0 +1,89 @@
+{
+  "validation_sha256": "771756418433992eafbf8b20e0a7d3c2f815cf5adda14d0db8df5bb172486c86",
+  "scope": "Differences relative to weak labels only. No adjudication, reannotation or activation.",
+  "before": {
+    "version": "subword-21055159356ee2ed",
+    "rows": 139,
+    "counts": {
+      "exact": 101,
+      "missing_only": 30,
+      "additional_only": 4,
+      "different_boundaries": 4
+    },
+    "per_intent": {
+      "CREATE_EVENT": {
+        "exact": 37,
+        "missing_only": 22,
+        "additional_only": 4,
+        "different_boundaries": 4
+      },
+      "QUERY_EVENTS": {
+        "exact": 43
+      },
+      "CHECK_AVAILABILITY": {
+        "missing_only": 8,
+        "exact": 7
+      },
+      "UPDATE_EVENT": {
+        "exact": 14
+      }
+    },
+    "additional_spans": {
+      "EVENT_TITLE": 7,
+      "ADDRESS": 1
+    },
+    "missing_spans": {
+      "EVENT_TITLE": 22,
+      "CALENDAR_OWNER": 4,
+      "DATE": 1,
+      "AVAILABILITY": 8
+    }
+  },
+  "refined": {
+    "version": "subword-1914dde7e1338d6c",
+    "rows": 139,
+    "counts": {
+      "exact": 38,
+      "missing_only": 31,
+      "mixed": 2,
+      "additional_only": 54,
+      "different_boundaries": 13,
+      "invalid_bio_abstention": 1
+    },
+    "per_intent": {
+      "CREATE_EVENT": {
+        "exact": 38,
+        "missing_only": 16,
+        "mixed": 2,
+        "additional_only": 4,
+        "different_boundaries": 6,
+        "invalid_bio_abstention": 1
+      },
+      "QUERY_EVENTS": {
+        "additional_only": 36,
+        "missing_only": 7
+      },
+      "CHECK_AVAILABILITY": {
+        "missing_only": 8,
+        "different_boundaries": 7
+      },
+      "UPDATE_EVENT": {
+        "additional_only": 14
+      }
+    },
+    "additional_spans": {
+      "EVENT_TITLE": 9,
+      "LOCATION": 2,
+      "EVENT_REFERENCE": 51,
+      "TIME": 7
+    },
+    "missing_spans": {
+      "EVENT_TITLE": 22,
+      "LOCATION": 2,
+      "DATE": 9,
+      "TIME": 8,
+      "RELATED_PERSON": 1,
+      "AVAILABILITY": 15
+    }
+  }
+}

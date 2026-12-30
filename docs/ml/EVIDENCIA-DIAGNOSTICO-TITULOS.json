@@ -1,0 +1,124 @@
+{
+  "scope": "Adaptive synthetic development diagnostic; not an independent evaluation.",
+  "limitations": "Fictional cases selected with knowledge of the implementation; no generalization or production claims.",
+  "case_count": 140,
+  "models": {
+    "EVIDENCIA-VALIDACION-FAMILIAS": {
+      "directory": "subword-b6fb9dc2c8db1510",
+      "int8_sha256": "faa7e344fa3e5993e8258cd9e3b9860312487ee9d0ce12da0aec21d4eaf627ef",
+      "groups": {
+        "CANCEL_EVENT": {
+          "total": 64,
+          "intent_total": 64,
+          "intent_correct": 64,
+          "candidate_total": 64,
+          "candidate_exact": 64
+        },
+        "COMPLETE_EVENT": {
+          "total": 64,
+          "intent_total": 64,
+          "intent_correct": 18,
+          "candidate_total": 64,
+          "candidate_exact": 18
+        },
+        "missing_title": {
+          "total": 4,
+          "negative_total": 4,
+          "false_candidates": 0
+        },
+        "negation": {
+          "total": 4,
+          "negative_total": 4,
+          "false_candidates": 0
+        },
+        "external": {
+          "total": 4,
+          "intent_total": 4,
+          "intent_correct": 3,
+          "negative_total": 4,
+          "false_candidates": 0,
+          "rejection_total": 4,
+          "exact_rejection": 4
+        }
+      }
+    },
+    "EVIDENCIA-AMPLIACION-ENTIDADES": {
+      "directory": "subword-d34c84140db56ce5",
+      "int8_sha256": "6498b7ef52de05f50b311d6d9078497f756f9f2949eeb5ae379343913d2e6295",
+      "groups": {
+        "CANCEL_EVENT": {
+          "total": 64,
+          "intent_total": 64,
+          "intent_correct": 64,
+          "candidate_total": 64,
+          "candidate_exact": 64
+        },
+        "COMPLETE_EVENT": {
+          "total": 64,
+          "intent_total": 64,
+          "intent_correct": 58,
+          "candidate_total": 64,
+          "candidate_exact": 58
+        },
+        "missing_title": {
+          "total": 4,
+          "negative_total": 4,
+          "false_candidates": 0
+        },
+        "negation": {
+          "total": 4,
+          "negative_total": 4,
+          "false_candidates": 0
+        },
+        "external": {
+          "total": 4,
+          "intent_total": 4,
+          "intent_correct": 4,
+          "negative_total": 4,
+          "false_candidates": 0,
+          "rejection_total": 4,
+          "exact_rejection": 4
+        }
+      }
+    },
+    "EVIDENCIA-TITULOS-LITERALES": {
+      "directory": "subword-37236c5d62ff510a",
+      "int8_sha256": "c43feea9caa1c286cd59fb07c03135d884147fb80a2965d21a677aa6309ee8b7",
+      "groups": {
+        "CANCEL_EVENT": {
+          "total": 64,
+          "intent_total": 64,
+          "intent_correct": 64,
+          "candidate_total": 64,
+          "candidate_exact": 64
+        },
+        "COMPLETE_EVENT": {
+          "total": 64,
+          "intent_total": 64,
+          "intent_correct": 64,
+          "candidate_total": 64,
+          "candidate_exact": 64
+        },
+        "missing_title": {
+          "total": 4,
+          "negative_total": 4,
+          "false_candidates": 0
+        },
+        "negation": {
+          "total": 4,
+          "negative_total": 4,
+          "false_candidates": 0
+        },
+        "external": {
+          "total": 4,
+          "intent_total": 4,
+          "intent_correct": 4,
+          "negative_total": 4,
+          "false_candidates": 0,
+          "rejection_total": 4,
+          "exact_rejection": 4
+        }
+      }
+    }
+  }
+}

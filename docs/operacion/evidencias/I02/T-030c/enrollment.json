@@ -1,0 +1,76 @@
+{
+  "Invalid": [
+    [
+      "initialize",
+      "empty"
+    ],
+    [
+      "register",
+      "registered"
+    ],
+    [
+      "bad",
+      "invalid"
+    ]
+  ],
+  "Blocked": [
+    [
+      "initialize",
+      "empty"
+    ],
+    [
+      "register",
+      "registered"
+    ],
+    [
+      "begin",
+      "initializing"
+    ],
+    [
+      "block",
+      "blocked"
+    ]
+  ],
+  "Absent": [
+    [
+      "initialize",
+      "empty"
+    ],
+    [
+      "register",
+      "registered"
+    ],
+    [
+      "begin",
+      "initializing"
+    ],
+    [
+      "finish",
+      "ready"
+    ],
+    [
+      "mark",
+      "pending"
+    ],
+    [
+      "cleanup",
+      "cleared"
+    ],
+    [
+      "remove",
+      "absent"
+    ]
+  ],
+  "Unknown": [
+    [
+      "recover",
+      "unknown"
+    ]
+  ],
+  "Rejected": [
+    [
+      "reject",
+      "rejected"
+    ]
+  ]
+}

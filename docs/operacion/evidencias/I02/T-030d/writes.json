@@ -1,0 +1,42 @@
+{
+  "Forbidden": [
+    [
+      "preflight",
+      "ready"
+    ],
+    [
+      "omitCsrf",
+      "forbidden"
+    ]
+  ],
+  "Unsupported": [
+    [
+      "preflight",
+      "ready"
+    ],
+    [
+      "sendText",
+      "unsupported"
+    ]
+  ],
+  "Anonymous": [
+    [
+      "preflight",
+      "ready"
+    ],
+    [
+      "omitCookie",
+      "anonymous"
+    ]
+  ],
+  "Invalid": [
+    [
+      "preflight",
+      "ready"
+    ],
+    [
+      "unknownProperty",
+      "invalid"
+    ]
+  ]
+}

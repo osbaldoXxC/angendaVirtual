@@ -1,0 +1,49 @@
+{
+  "training_sha256": "5e1005b50633c77de29d71868d0f55cfa54fabb842974b68f8d7f92a4aad66c2",
+  "train": 1989,
+  "validation": 339,
+  "scope": "Agreement with weak labels. No human evaluation or test selection.",
+  "seeds": [
+    101,
+    202,
+    303,
+    404,
+    505
+  ],
+  "intent_tfidf_logistic": [
+    {
+      "ngram_max": 1,
+      "C": 1.0,
+      "accuracy": [
+        0.5162241887905604,
+        0.5162241887905604,
+        0.5162241887905604,
+        0.5162241887905604,
+        0.5162241887905604
+      ],
+      "mean": 0.5162241887905604,
+      "std": 0.0
+    },
+    {
+      "ngram_max": 2,
+      "C": 4.0,
+      "accuracy": [
+        0.45722713864306785,
+        0.45722713864306785,
+        0.45722713864306785,
+        0.45722713864306785,
+        0.45722713864306785
+      ],
+      "mean": 0.45722713864306785,
+      "std": 0.0
+    }
+  ],
+  "crf": {
+    "algorithm": "deterministic lbfgs",
+    "invalid_sequences": 16,
+    "true_positive": 695,
+    "predicted": 724,
+    "support": 745,
+    "exact_micro_f1": 0.9462219196732471
+  }
+}

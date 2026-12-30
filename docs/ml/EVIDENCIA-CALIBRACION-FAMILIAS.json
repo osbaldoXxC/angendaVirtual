@@ -1,0 +1,130 @@
+{
+  "scope": "Train-family temperature for selective ranking only. No permission or operational threshold.",
+  "input_sha256": "c7910bb377e084b3243b565ae60527c78fe3dd48ac0a26930fe78836c3104382",
+  "original_sha256": "79af3ee2b08076a2d43144689d2bf046f0bb64db187dfee8ea1f0e6d918a03c4",
+  "classifier": "subword-ac57d70e698076f5",
+  "configuration": {
+    "profile": "prefix",
+    "balance": true,
+    "epochs": 20,
+    "fixed": true,
+    "seed": 505,
+    "feature_dropout": 0.25,
+    "refusal_weight": 1.0
+  },
+  "folds": [
+    {
+      "training": 1376,
+      "omitted": 737
+    },
+    {
+      "training": 1468,
+      "omitted": 645
+    },
+    {
+      "training": 1470,
+      "omitted": 643
+    }
+  ],
+  "omitted_sha256": "a4084d88fc28af7dd2d3674bf8674cfb36a007931da0ee355fa3df6a027d8a9a",
+  "calibration_trials": [
+    {
+      "rows": 2025,
+      "correct": 1616,
+      "temperature": 0.5,
+      "nll": 1.286281171840579,
+      "brier": 0.34688452921329593,
+      "ece_10": 0.14301096521492088,
+      "mean_confidence": 0.9410356565729455
+    },
+    {
+      "rows": 2025,
+      "correct": 1616,
+      "temperature": 0.75,
+      "nll": 0.9311840307460741,
+      "brier": 0.32645516143187986,
+      "ece_10": 0.10790978993170162,
+      "mean_confidence": 0.9049385161242984
+    },
+    {
+      "rows": 2025,
+      "correct": 1616,
+      "temperature": 1.0,
+      "nll": 0.7916284458932398,
+      "brier": 0.311112405675785,
+      "ece_10": 0.06927865381920956,
+      "mean_confidence": 0.861778199985124
+    },
+    {
+      "rows": 2025,
+      "correct": 1616,
+      "temperature": 1.25,
+      "nll": 0.7485130096459746,
+      "brier": 0.30389145234921333,
+      "ece_10": 0.04020060151381931,
+      "mean_confidence": 0.8107763581778515
+    },
+    {
+      "rows": 2025,
+      "correct": 1616,
+      "temperature": 1.5,
+      "nll": 0.7611659535207957,
+      "brier": 0.306505036646066,
+      "ece_10": 0.04934265103123474,
+      "mean_confidence": 0.7527674285260544
+    },
+    {
+      "rows": 2025,
+      "correct": 1616,
+      "temperature": 2.0,
+      "nll": 0.8820081939332288,
+      "brier": 0.3411213080296499,
+      "ece_10": 0.1720987665715041,
+      "mean_confidence": 0.6259259247865206
+    },
+    {
+      "rows": 2025,
+      "correct": 1616,
+      "temperature": 3.0,
+      "nll": 1.2589595929580024,
+      "brier": 0.4801893134946291,
+      "ece_10": 0.39565174887627785,
+      "mean_confidence": 0.40237294248174676
+    }
+  ],
+  "temperature": 1.25,
+  "scores_sha256": "18043f80d298f6b62a99f3ee0abe5ab07626e1d787274e2c7dee75b03ecf1b0d",
+  "validation_sha256": "771756418433992eafbf8b20e0a7d3c2f815cf5adda14d0db8df5bb172486c86",
+  "weak_validation": {
+    "raw": {
+      "rows": 139,
+      "correct": 134,
+      "temperature": 1.0,
+      "nll": 0.11235604120644946,
+      "brier": 0.05233966927850045,
+      "ece_10": 0.041057363779080105,
+      "mean_confidence": 0.9297121398158248
+    },
+    "previous": {
+      "rows": 139,
+      "correct": 134,
+      "temperature": 0.5,
+      "nll": 0.07744298461495557,
+      "brier": 0.04662623470611018,
+      "ece_10": 0.008031762866886187,
+      "mean_confidence": 0.9659032570756481
+    },
+    "training_folds": {
+      "rows": 139,
+      "correct": 134,
+      "temperature": 1.25,
+      "nll": 0.15015188802601875,
+      "brier": 0.06158255519403334,
+      "ece_10": 0.07222126885403289,
+      "mean_confidence": 0.900371459195436
+    }
+  },
+  "activated": false,
+  "test_evaluated": false,
+  "holdout_evaluated": false
+}

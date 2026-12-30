@@ -1,0 +1,84 @@
+{
+  "Tomorrow": [
+    [
+      "month",
+      "monthView"
+    ],
+    [
+      "next",
+      "march"
+    ],
+    [
+      "week",
+      "weekView"
+    ],
+    [
+      "previous",
+      "earlier"
+    ],
+    [
+      "today",
+      "current"
+    ],
+    [
+      "day",
+      "single"
+    ],
+    [
+      "forward",
+      "tomorrow"
+    ]
+  ],
+  "Opened": [
+    [
+      "month",
+      "monthView"
+    ],
+    [
+      "openTimed",
+      "opened"
+    ]
+  ],
+  "Closed": [
+    [
+      "month",
+      "monthView"
+    ],
+    [
+      "openCivil",
+      "civil"
+    ],
+    [
+      "lock",
+      "pending"
+    ],
+    [
+      "dismiss",
+      "closed"
+    ]
+  ],
+  "Partial": [
+    [
+      "more",
+      "partial"
+    ]
+  ],
+  "EmptyView": [
+    [
+      "empty",
+      "emptyView"
+    ]
+  ],
+  "Loading": [
+    [
+      "load",
+      "loading"
+    ]
+  ],
+  "Failed": [
+    [
+      "retry",
+      "failed"
+    ]
+  ]
+}

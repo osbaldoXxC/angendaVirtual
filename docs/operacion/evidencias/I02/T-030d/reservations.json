@@ -1,0 +1,316 @@
+{
+  "BadId": [
+    [
+      "toBadId",
+      "badId"
+    ]
+  ],
+  "BadTime": [
+    [
+      "toBadTime",
+      "badTime"
+    ]
+  ],
+  "Missing": [
+    [
+      "toMissing",
+      "missing"
+    ]
+  ],
+  "NoSession": [
+    [
+      "toNoSession",
+      "noSession"
+    ]
+  ],
+  "NoCalendar": [
+    [
+      "toNoCalendar",
+      "noCalendar"
+    ]
+  ],
+  "NoAppointment": [
+    [
+      "toNoAppointment",
+      "noAppointment"
+    ]
+  ],
+  "AbsentReminder": [
+    [
+      "toAbsentReminder",
+      "absentReminder"
+    ]
+  ],
+  "AbsentOutbox": [
+    [
+      "toAbsentOutbox",
+      "absentOutbox"
+    ]
+  ],
+  "NoCredential": [
+    [
+      "toNoCredential",
+      "noCredential"
+    ]
+  ],
+  "Revoked": [
+    [
+      "toRevoked",
+      "revoked"
+    ]
+  ],
+  "ExpiredSession": [
+    [
+      "toExpiredSession",
+      "expiredSession"
+    ]
+  ],
+  "Unverified": [
+    [
+      "toUnverified",
+      "unverified"
+    ]
+  ],
+  "Unconfirmed": [
+    [
+      "toUnconfirmed",
+      "unconfirmed"
+    ]
+  ],
+  "Cancelled": [
+    [
+      "toCancelled",
+      "cancelled"
+    ]
+  ],
+  "Delivered": [
+    [
+      "toDelivered",
+      "delivered"
+    ]
+  ],
+  "Deleted": [
+    [
+      "toDeleted",
+      "deleted"
+    ]
+  ],
+  "Completed": [
+    [
+      "toCompleted",
+      "completed"
+    ]
+  ],
+  "Changed": [
+    [
+      "toChanged",
+      "changed"
+    ]
+  ],
+  "TooLate": [
+    [
+      "toTooLate",
+      "tooLate"
+    ]
+  ],
+  "Overlong": [
+    [
+      "toOverlong",
+      "overlong"
+    ]
+  ],
+  "Held": [
+    [
+      "toHeld",
+      "held"
+    ]
+  ],
+  "Attempted": [
+    [
+      "toAttempted",
+      "attempted"
+    ]
+  ],
+  "Denied": [
+    [
+      "toDenied",
+      "denied"
+    ]
+  ],
+  "Reserved": [
+    [
+      "toReserved",
+      "reserved"
+    ]
+  ],
+  "Internal": [
+    [
+      "toReserved",
+      "reserved"
+    ],
+    [
+      "toInternal",
+      "internal"
+    ]
+  ],
+  "Push": [
+    [
+      "toReserved",
+      "reserved"
+    ],
+    [
+      "toPush",
+      "push"
+    ]
+  ],
+  "NoConsent": [
+    [
+      "toReserved",
+      "reserved"
+    ],
+    [
+      "toNoConsent",
+      "noConsent"
+    ]
+  ],
+  "Corrupt": [
+    [
+      "toReserved",
+      "reserved"
+    ],
+    [
+      "toCorrupt",
+      "corrupt"
+    ]
+  ],
+  "DifferentSession": [
+    [
+      "toReserved",
+      "reserved"
+    ],
+    [
+      "toDifferentSession",
+      "differentSession"
+    ]
+  ],
+  "Elapsed": [
+    [
+      "toReserved",
+      "reserved"
+    ],
+    [
+      "toElapsed",
+      "elapsed"
+    ]
+  ],
+  "Delivery": [
+    [
+      "toReserved",
+      "reserved"
+    ],
+    [
+      "toDelivery",
+      "delivery"
+    ]
+  ],
+  "NoPreference": [
+    [
+      "toReserved",
+      "reserved"
+    ],
+    [
+      "toNoPreference",
+      "noPreference"
+    ]
+  ],
+  "Receipt": [
+    [
+      "toReserved",
+      "reserved"
+    ],
+    [
+      "toReceipt",
+      "receipt"
+    ]
+  ],
+  "Uncertain": [
+    [
+      "toReserved",
+      "reserved"
+    ],
+    [
+      "toUncertain",
+      "uncertain"
+    ]
+  ],
+  "Eligible": [
+    [
+      "toReserved",
+      "reserved"
+    ],
+    [
+      "toUncertain",
+      "uncertain"
+    ],
+    [
+      "toEligible",
+      "eligible"
+    ]
+  ],
+  "NoGuarantee": [
+    [
+      "toReserved",
+      "reserved"
+    ],
+    [
+      "toUncertain",
+      "uncertain"
+    ],
+    [
+      "toNoGuarantee",
+      "noGuarantee"
+    ]
+  ],
+  "Mismatch": [
+    [
+      "toReserved",
+      "reserved"
+    ],
+    [
+      "toUncertain",
+      "uncertain"
+    ],
+    [
+      "toMismatch",
+      "mismatch"
+    ]
+  ],
+  "Stale": [
+    [
+      "toReserved",
+      "reserved"
+    ],
+    [
+      "toUncertain",
+      "uncertain"
+    ],
+    [
+      "toStale",
+      "stale"
+    ]
+  ],
+  "Rejected": [
+    [
+      "toReserved",
+      "reserved"
+    ],
+    [
+      "toUncertain",
+      "uncertain"
+    ],
+    [
+      "toRejected",
+      "rejected"
+    ]
+  ]
+}

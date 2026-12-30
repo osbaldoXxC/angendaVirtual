@@ -1,0 +1,208 @@
+{
+  "Invalid": [
+    [
+      "toInvalid",
+      "invalid"
+    ]
+  ],
+  "Expired": [
+    [
+      "toExpired",
+      "expired"
+    ]
+  ],
+  "NoAppointment": [
+    [
+      "toNoAppointment",
+      "noAppointment"
+    ]
+  ],
+  "Deleted": [
+    [
+      "toDeleted",
+      "deleted"
+    ]
+  ],
+  "Stale": [
+    [
+      "toStale",
+      "stale"
+    ]
+  ],
+  "Completed": [
+    [
+      "toCompleted",
+      "completed"
+    ]
+  ],
+  "Denied": [
+    [
+      "toDenied",
+      "denied"
+    ]
+  ],
+  "Revoked": [
+    [
+      "toRevoked",
+      "revoked"
+    ]
+  ],
+  "Zone": [
+    [
+      "toZone",
+      "zone"
+    ]
+  ],
+  "WrongDay": [
+    [
+      "toWrongDay",
+      "wrongDay"
+    ]
+  ],
+  "Past": [
+    [
+      "toPast",
+      "past"
+    ]
+  ],
+  "Limit": [
+    [
+      "toLimit",
+      "limit"
+    ]
+  ],
+  "Scheduled": [
+    [
+      "toScheduled",
+      "scheduled"
+    ]
+  ],
+  "List": [
+    [
+      "toScheduled",
+      "scheduled"
+    ],
+    [
+      "toList",
+      "list"
+    ]
+  ],
+  "Repeat": [
+    [
+      "toScheduled",
+      "scheduled"
+    ],
+    [
+      "toRepeat",
+      "repeat"
+    ]
+  ],
+  "Lost": [
+    [
+      "toScheduled",
+      "scheduled"
+    ],
+    [
+      "toLost",
+      "lost"
+    ]
+  ],
+  "Attempted": [
+    [
+      "toScheduled",
+      "scheduled"
+    ],
+    [
+      "toAttempted",
+      "attempted"
+    ]
+  ],
+  "RanLate": [
+    [
+      "toScheduled",
+      "scheduled"
+    ],
+    [
+      "toRanLate",
+      "ranLate"
+    ]
+  ],
+  "Due": [
+    [
+      "toScheduled",
+      "scheduled"
+    ],
+    [
+      "toDue",
+      "due"
+    ]
+  ],
+  "SessionEnds": [
+    [
+      "toScheduled",
+      "scheduled"
+    ],
+    [
+      "toSessionEnds",
+      "sessionEnds"
+    ]
+  ],
+  "ChangedZone": [
+    [
+      "toScheduled",
+      "scheduled"
+    ],
+    [
+      "toChangedZone",
+      "changedZone"
+    ]
+  ],
+  "NoCredential": [
+    [
+      "toScheduled",
+      "scheduled"
+    ],
+    [
+      "toNoCredential",
+      "noCredential"
+    ]
+  ],
+  "Cancelled": [
+    [
+      "toScheduled",
+      "scheduled"
+    ],
+    [
+      "toCancelled",
+      "cancelled"
+    ]
+  ],
+  "Again": [
+    [
+      "toScheduled",
+      "scheduled"
+    ],
+    [
+      "toCancelled",
+      "cancelled"
+    ],
+    [
+      "toAgain",
+      "again"
+    ]
+  ],
+  "Blocked": [
+    [
+      "toScheduled",
+      "scheduled"
+    ],
+    [
+      "toCancelled",
+      "cancelled"
+    ],
+    [
+      "toBlocked",
+      "blocked"
+    ]
+  ]
+}

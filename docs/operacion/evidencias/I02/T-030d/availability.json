@@ -1,0 +1,64 @@
+{
+  "Expired": [
+    [
+      "tryexpired",
+      "expired"
+    ]
+  ],
+  "Outage": [
+    [
+      "tryoutage",
+      "outage"
+    ]
+  ],
+  "SameOwner": [
+    [
+      "trysameOwner",
+      "sameOwner"
+    ]
+  ],
+  "Invalid": [
+    [
+      "tryinvalid",
+      "invalid"
+    ]
+  ],
+  "Absent": [
+    [
+      "tryabsent",
+      "absent"
+    ]
+  ],
+  "Inactive": [
+    [
+      "tryinactive",
+      "inactive"
+    ]
+  ],
+  "Busy": [
+    [
+      "readBusy",
+      "busy"
+    ]
+  ],
+  "Revoked": [
+    [
+      "readBusy",
+      "busy"
+    ],
+    [
+      "thenrevoked",
+      "revoked"
+    ]
+  ],
+  "Removed": [
+    [
+      "readBusy",
+      "busy"
+    ],
+    [
+      "thenremoved",
+      "removed"
+    ]
+  ]
+}

@@ -1,0 +1,136 @@
+{
+  "Closed": [
+    [
+      "close",
+      "closed"
+    ]
+  ],
+  "Blocked": [
+    [
+      "noKey",
+      "blocked"
+    ]
+  ],
+  "Failed": [
+    [
+      "startError",
+      "failed"
+    ]
+  ],
+  "Retried": [
+    [
+      "retryStart",
+      "uncertain"
+    ],
+    [
+      "retry",
+      "retried"
+    ]
+  ],
+  "BadCode": [
+    [
+      "start",
+      "challenge"
+    ],
+    [
+      "invalid",
+      "badCode"
+    ]
+  ],
+  "Unavailable": [
+    [
+      "start",
+      "challenge"
+    ],
+    [
+      "noResendKey",
+      "unavailable"
+    ]
+  ],
+  "Sent": [
+    [
+      "start",
+      "challenge"
+    ],
+    [
+      "resend",
+      "sent"
+    ]
+  ],
+  "Rejected": [
+    [
+      "start",
+      "challenge"
+    ],
+    [
+      "rejectResend",
+      "rejected"
+    ]
+  ],
+  "Resent": [
+    [
+      "start",
+      "challenge"
+    ],
+    [
+      "lostResend",
+      "awaitRetry"
+    ],
+    [
+      "repeat",
+      "resent"
+    ]
+  ],
+  "Denied": [
+    [
+      "start",
+      "challenge"
+    ],
+    [
+      "rejectVerify",
+      "denied"
+    ]
+  ],
+  "Done": [
+    [
+      "start",
+      "challenge"
+    ],
+    [
+      "verifyCode",
+      "verified"
+    ],
+    [
+      "replace",
+      "done"
+    ]
+  ],
+  "Refused": [
+    [
+      "start",
+      "challenge"
+    ],
+    [
+      "verifyCode",
+      "verified"
+    ],
+    [
+      "refuse",
+      "refused"
+    ]
+  ],
+  "Unknown": [
+    [
+      "start",
+      "challenge"
+    ],
+    [
+      "verifyCode",
+      "verified"
+    ],
+    [
+      "lost",
+      "unknown"
+    ]
+  ]
+}

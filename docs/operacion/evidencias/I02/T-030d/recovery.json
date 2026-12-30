@@ -1,0 +1,306 @@
+{
+  "Malformed": [
+    [
+      "toMalformed",
+      "malformed"
+    ]
+  ],
+  "Missing": [
+    [
+      "toMissing",
+      "missing"
+    ]
+  ],
+  "Duplicate": [
+    [
+      "toDuplicate",
+      "duplicate"
+    ]
+  ],
+  "Denied": [
+    [
+      "toDenied",
+      "denied"
+    ]
+  ],
+  "Unavailable": [
+    [
+      "toUnavailable",
+      "unavailable"
+    ]
+  ],
+  "Incorrect": [
+    [
+      "toIncorrect",
+      "incorrect"
+    ]
+  ],
+  "InvalidPassword": [
+    [
+      "toInvalidPassword",
+      "invalidPassword"
+    ]
+  ],
+  "NoCredential": [
+    [
+      "toNoCredential",
+      "noCredential"
+    ]
+  ],
+  "Changed": [
+    [
+      "toChanged",
+      "changed"
+    ]
+  ],
+  "Invalidated": [
+    [
+      "toInvalidated",
+      "invalidated"
+    ]
+  ],
+  "NoHistory": [
+    [
+      "toNoHistory",
+      "noHistory"
+    ]
+  ],
+  "Challenge": [
+    [
+      "toChallenge",
+      "challenge"
+    ]
+  ],
+  "Expired": [
+    [
+      "toChallenge",
+      "challenge"
+    ],
+    [
+      "toExpired",
+      "expired"
+    ]
+  ],
+  "Repeated": [
+    [
+      "toChallenge",
+      "challenge"
+    ],
+    [
+      "toRepeated",
+      "repeated"
+    ]
+  ],
+  "Existing": [
+    [
+      "toChallenge",
+      "challenge"
+    ],
+    [
+      "toExisting",
+      "existing"
+    ]
+  ],
+  "Foreign": [
+    [
+      "toChallenge",
+      "challenge"
+    ],
+    [
+      "toForeign",
+      "foreign"
+    ]
+  ],
+  "Early": [
+    [
+      "toChallenge",
+      "challenge"
+    ],
+    [
+      "toEarly",
+      "early"
+    ]
+  ],
+  "Resend": [
+    [
+      "toChallenge",
+      "challenge"
+    ],
+    [
+      "toResend",
+      "resend"
+    ]
+  ],
+  "Limit": [
+    [
+      "toChallenge",
+      "challenge"
+    ],
+    [
+      "toLimit",
+      "limit"
+    ]
+  ],
+  "Retry": [
+    [
+      "toChallenge",
+      "challenge"
+    ],
+    [
+      "toRetry",
+      "retry"
+    ]
+  ],
+  "Wrong": [
+    [
+      "toChallenge",
+      "challenge"
+    ],
+    [
+      "toWrong",
+      "wrong"
+    ]
+  ],
+  "Exhausted": [
+    [
+      "toChallenge",
+      "challenge"
+    ],
+    [
+      "toExhausted",
+      "exhausted"
+    ]
+  ],
+  "Verified": [
+    [
+      "toChallenge",
+      "challenge"
+    ],
+    [
+      "toVerified",
+      "verified"
+    ]
+  ],
+  "Timeout": [
+    [
+      "toChallenge",
+      "challenge"
+    ],
+    [
+      "toVerified",
+      "verified"
+    ],
+    [
+      "toTimeout",
+      "timeout"
+    ]
+  ],
+  "Regenerated": [
+    [
+      "toChallenge",
+      "challenge"
+    ],
+    [
+      "toVerified",
+      "verified"
+    ],
+    [
+      "toRegenerated",
+      "regenerated"
+    ]
+  ],
+  "Consumed": [
+    [
+      "toChallenge",
+      "challenge"
+    ],
+    [
+      "toVerified",
+      "verified"
+    ],
+    [
+      "toRegenerated",
+      "regenerated"
+    ],
+    [
+      "toConsumed",
+      "consumed"
+    ]
+  ],
+  "Fresh": [
+    [
+      "toFresh",
+      "fresh"
+    ]
+  ],
+  "Initialized": [
+    [
+      "toFresh",
+      "fresh"
+    ],
+    [
+      "toInitialized",
+      "initialized"
+    ]
+  ],
+  "Again": [
+    [
+      "toFresh",
+      "fresh"
+    ],
+    [
+      "toInitialized",
+      "initialized"
+    ],
+    [
+      "toAgain",
+      "again"
+    ]
+  ],
+  "Historical": [
+    [
+      "toFresh",
+      "fresh"
+    ],
+    [
+      "toInitialized",
+      "initialized"
+    ],
+    [
+      "toHistorical",
+      "historical"
+    ]
+  ],
+  "Status": [
+    [
+      "toFresh",
+      "fresh"
+    ],
+    [
+      "toInitialized",
+      "initialized"
+    ],
+    [
+      "toStatus",
+      "status"
+    ]
+  ],
+  "Password": [
+    [
+      "toPassword",
+      "password"
+    ]
+  ],
+  "BadPassword": [
+    [
+      "toBadPassword",
+      "badPassword"
+    ]
+  ],
+  "FailedMail": [
+    [
+      "toFailedMail",
+      "failedMail"
+    ]
+  ]
+}

@@ -1,0 +1,56 @@
+{
+  "scope": "Synthetic diagnostic only. No dialogue links, approvals or mutation.",
+  "input_sha256": "03a999881f8498610d0791be4f27509f79e3907f904b09bf66933a90fc4bef8e",
+  "baseline_sha256": "c7910bb377e084b3243b565ae60527c78fe3dd48ac0a26930fe78836c3104382",
+  "probes_sha256": "b0f516d8643897766379bea3f9fb8530f9a9443e91799eb4d3f53d794fcaf6ab",
+  "labels": {
+    "PROVIDE_INFORMATION": 12,
+    "REJECT_ACTION": 12,
+    "CANCEL_EVENT": 6
+  },
+  "comparisons": {
+    "before": {
+      "correct": 14,
+      "by_intent": {
+        "PROVIDE_INFORMATION": {
+          "UPDATE_EVENT": 8,
+          "CREATE_EVENT": 3,
+          "QUERY_EVENTS": 1
+        },
+        "REJECT_ACTION": {
+          "REJECT_ACTION": 8,
+          "CANCEL_EVENT": 2,
+          "CONFIRM_ACTION": 2
+        },
+        "CANCEL_EVENT": {
+          "CANCEL_EVENT": 6
+        }
+      },
+      "rejected_as_cancel": 2
+    },
+    "after": {
+      "correct": 23,
+      "by_intent": {
+        "PROVIDE_INFORMATION": {
+          "PROVIDE_INFORMATION": 8,
+          "UPDATE_EVENT": 1,
+          "OUT_OF_SCOPE": 1,
+          "QUERY_EVENTS": 1,
+          "CREATE_EVENT": 1
+        },
+        "REJECT_ACTION": {
+          "REJECT_ACTION": 9,
+          "CONFIRM_ACTION": 2,
+          "CANCEL_EVENT": 1
+        },
+        "CANCEL_EVENT": {
+          "CANCEL_EVENT": 6
+        }
+      },
+      "rejected_as_cancel": 1
+    }
+  },
+  "activated": false,
+  "test_evaluated": false,
+  "holdout_evaluated": false
+}

@@ -1,0 +1,219 @@
+{
+  "scope": "Weak validation and synthetic development diagnostics only.",
+  "input_sha256": "79af3ee2b08076a2d43144689d2bf046f0bb64db187dfee8ea1f0e6d918a03c4",
+  "classifier": "subword-4d7f4e4a377ad72b",
+  "validation_sha256": "771756418433992eafbf8b20e0a7d3c2f815cf5adda14d0db8df5bb172486c86",
+  "synthetic_sha256": "5cbe1161931134a9d904783c96cc05844de9bc63be23e6bc17bb6a0709274704",
+  "training_context_predictions": 2025,
+  "comparisons": {
+    "baseline": {
+      "crf_directory": "entities-79af3ee2b08076a2-r1",
+      "crf_sha256": "9e88e8440667d65e6076c9083bfe72ab1507b524e938a341fa35482436cee3ac",
+      "validation": {
+        "rows": 139,
+        "metrics": {
+          "intent_correct": 133,
+          "exact_entities": 38,
+          "exact_frames": 38,
+          "frame_accuracy": 0.2733812949640288,
+          "entity_micro_f1": 0.7473524962178517
+        },
+        "counts": {
+          "exact": 38,
+          "different_boundaries": 22,
+          "mixed": 2,
+          "additional_only": 58,
+          "missing_only": 19
+        },
+        "additional": {
+          "LOCATION": 8,
+          "TIME": 15,
+          "EVENT_TITLE": 17,
+          "DATE": 4,
+          "CHANGE": 1,
+          "EVENT_REFERENCE": 60
+        },
+        "missing": {
+          "TIME": 15,
+          "DATE": 6,
+          "LOCATION": 7,
+          "EVENT_TITLE": 15,
+          "CALENDAR_OWNER": 4,
+          "AVAILABILITY": 15
+        }
+      },
+      "synthetic": {
+        "rows": 24,
+        "metrics": {
+          "intent_correct": 22,
+          "exact_entities": 3,
+          "exact_frames": 3,
+          "frame_accuracy": 0.125,
+          "entity_micro_f1": 0.46938775510204084
+        },
+        "counts": {
+          "missing_only": 10,
+          "different_boundaries": 7,
+          "different_label": 3,
+          "exact": 3,
+          "mixed": 1
+        },
+        "additional": {
+          "TIME": 8,
+          "WEEKDAY": 4,
+          "CHANGE": 1,
+          "DATE": 1,
+          "END_TIME": 1
+        },
+        "missing": {
+          "EVENT_TITLE": 6,
+          "TIME": 11,
+          "LOCATION": 3,
+          "DATE": 10,
+          "EVENT_REFERENCE": 6,
+          "END_TIME": 1
+        }
+      }
+    },
+    "automatic": {
+      "crf_directory": "context-79af3ee2b08076a2-spanish-context-v1",
+      "crf_sha256": "6be62f93e4edf19bd5f7e8b95bc03922c9ccd80f5808115801995d78856ba262",
+      "crf_profile": "spanish-context-v1",
+      "validation": {
+        "rows": 139,
+        "metrics": {
+          "intent_correct": 133,
+          "exact_entities": 55,
+          "exact_frames": 55,
+          "frame_accuracy": 0.39568345323741005,
+          "entity_micro_f1": 0.7158908507223114
+        },
+        "counts": {
+          "exact": 55,
+          "different_boundaries": 31,
+          "mixed": 5,
+          "additional_only": 31,
+          "missing_only": 13,
+          "invalid_bio_abstention": 4
+        },
+        "additional": {
+          "LOCATION": 4,
+          "TIME": 20,
+          "EVENT_TITLE": 31,
+          "DATE": 5,
+          "EVENT_REFERENCE": 31
+        },
+        "missing": {
+          "TIME": 23,
+          "DATE": 12,
+          "LOCATION": 8,
+          "EVENT_TITLE": 21,
+          "RELATED_PERSON": 1,
+          "CALENDAR_OWNER": 7,
+          "AVAILABILITY": 14
+        }
+      },
+      "synthetic": {
+        "rows": 24,
+        "metrics": {
+          "intent_correct": 22,
+          "exact_entities": 5,
+          "exact_frames": 5,
+          "frame_accuracy": 0.20833333333333334,
+          "entity_micro_f1": 0.5102040816326531
+        },
+        "counts": {
+          "missing_only": 9,
+          "different_boundaries": 6,
+          "mixed": 4,
+          "exact": 5
+        },
+        "additional": {
+          "TIME": 3,
+          "WEEKDAY": 6,
+          "LOCATION": 1,
+          "DATE": 2,
+          "EVENT_REFERENCE": 1
+        },
+        "missing": {
+          "EVENT_TITLE": 6,
+          "TIME": 7,
+          "LOCATION": 4,
+          "DATE": 10,
+          "EVENT_REFERENCE": 8
+        }
+      }
+    },
+    "held_out_families": {
+      "crf_directory": "context-79af3ee2b08076a2-spanish-context-v1-oof-e6d68e82b0993b77",
+      "crf_sha256": "0d5f5ffc32a7cc05cde47f1b16b7016d93e6dd6eed76d1396f8706c21cd1280a",
+      "crf_profile": "spanish-context-v1",
+      "validation": {
+        "rows": 139,
+        "metrics": {
+          "intent_correct": 133,
+          "exact_entities": 29,
+          "exact_frames": 29,
+          "frame_accuracy": 0.20863309352517986,
+          "entity_micro_f1": 0.6917057902973396
+        },
+        "counts": {
+          "missing_only": 15,
+          "different_boundaries": 27,
+          "mixed": 6,
+          "additional_only": 56,
+          "exact": 29,
+          "invalid_bio_abstention": 6
+        },
+        "additional": {
+          "LOCATION": 3,
+          "EVENT_TITLE": 28,
+          "DATE": 7,
+          "TIME": 14,
+          "EVENT_REFERENCE": 57
+        },
+        "missing": {
+          "EVENT_TITLE": 21,
+          "LOCATION": 9,
+          "TIME": 20,
+          "RELATED_PERSON": 1,
+          "DATE": 14,
+          "CALENDAR_OWNER": 9,
+          "AVAILABILITY": 14
+        }
+      },
+      "synthetic": {
+        "rows": 24,
+        "metrics": {
+          "intent_correct": 22,
+          "exact_entities": 5,
+          "exact_frames": 5,
+          "frame_accuracy": 0.20833333333333334,
+          "entity_micro_f1": 0.5360824742268041
+        },
+        "counts": {
+          "missing_only": 11,
+          "different_boundaries": 5,
+          "mixed": 3,
+          "exact": 5
+        },
+        "additional": {
+          "TIME": 3,
+          "WEEKDAY": 5,
+          "LOCATION": 1,
+          "DATE": 2
+        },
+        "missing": {
+          "EVENT_TITLE": 6,
+          "TIME": 7,
+          "LOCATION": 4,
+          "DATE": 9,
+          "EVENT_REFERENCE": 8
+        }
+      }
+    }
+  },
+  "activated": false,
+  "test_evaluated": false,
+  "holdout_evaluated": false
+}

@@ -1,0 +1,217 @@
+{
+  "scope": "Weak validation and synthetic development diagnostics only.",
+  "input_sha256": "9d616d874a5460c4c421cfcf0c0d66206a9e368a65ddd7190d9902c524f29a78",
+  "classifier": "subword-5a49d1148edf0e38",
+  "validation_sha256": "771756418433992eafbf8b20e0a7d3c2f815cf5adda14d0db8df5bb172486c86",
+  "synthetic_sha256": "5cbe1161931134a9d904783c96cc05844de9bc63be23e6bc17bb6a0709274704",
+  "training_context_predictions": 1599,
+  "comparisons": {
+    "baseline": {
+      "crf_directory": "entities-9d616d874a5460c4",
+      "crf_sha256": "d2dc98cd40a4fcf82c7f0606e8a5baa49a8fef51bbd383e65d93e1ade7687980",
+      "validation": {
+        "rows": 139,
+        "metrics": {
+          "intent_correct": 131,
+          "exact_entities": 37,
+          "exact_frames": 35,
+          "frame_accuracy": 0.2517985611510791,
+          "entity_micro_f1": 0.8094488188976378
+        },
+        "counts": {
+          "missing_only": 33,
+          "mixed": 2,
+          "exact": 37,
+          "different_boundaries": 12,
+          "additional_only": 55
+        },
+        "additional": {
+          "EVENT_TITLE": 7,
+          "DATE": 1,
+          "LOCATION": 1,
+          "EVENT_REFERENCE": 53,
+          "TIME": 7
+        },
+        "missing": {
+          "EVENT_TITLE": 27,
+          "LOCATION": 1,
+          "CALENDAR_OWNER": 4,
+          "DATE": 5,
+          "AVAILABILITY": 8,
+          "TIME": 7
+        }
+      },
+      "synthetic": {
+        "rows": 24,
+        "metrics": {
+          "intent_correct": 16,
+          "exact_entities": 0,
+          "exact_frames": 0,
+          "frame_accuracy": 0.0,
+          "entity_micro_f1": 0.32967032967032966
+        },
+        "counts": {
+          "different_boundaries": 9,
+          "missing_only": 13,
+          "mixed": 2
+        },
+        "additional": {
+          "TIME": 8,
+          "LOCATION": 2,
+          "WEEKDAY": 5,
+          "DATE": 1
+        },
+        "missing": {
+          "EVENT_TITLE": 6,
+          "LOCATION": 5,
+          "TIME": 12,
+          "DATE": 10,
+          "EVENT_REFERENCE": 11,
+          "END_TIME": 1
+        }
+      }
+    },
+    "automatic": {
+      "crf_directory": "context-9d616d874a5460c4-spanish-context-v1",
+      "crf_sha256": "4abcc09e1b27c29f26f502ede0b6f6a38674b4b3f6bec550c513f860c6d5d0ff",
+      "crf_profile": "spanish-context-v1",
+      "validation": {
+        "rows": 139,
+        "metrics": {
+          "intent_correct": 131,
+          "exact_entities": 62,
+          "exact_frames": 62,
+          "frame_accuracy": 0.4460431654676259,
+          "entity_micro_f1": 0.8034188034188035
+        },
+        "counts": {
+          "missing_only": 32,
+          "exact": 62,
+          "different_boundaries": 10,
+          "additional_only": 27,
+          "invalid_bio_abstention": 6,
+          "mixed": 2
+        },
+        "additional": {
+          "EVENT_TITLE": 18,
+          "TIME": 6,
+          "EVENT_REFERENCE": 15,
+          "DATE": 1,
+          "CHANGE": 1
+        },
+        "missing": {
+          "EVENT_TITLE": 21,
+          "LOCATION": 7,
+          "TIME": 11,
+          "CALENDAR_OWNER": 6,
+          "DATE": 14,
+          "AVAILABILITY": 15
+        }
+      },
+      "synthetic": {
+        "rows": 24,
+        "metrics": {
+          "intent_correct": 16,
+          "exact_entities": 1,
+          "exact_frames": 1,
+          "frame_accuracy": 0.041666666666666664,
+          "entity_micro_f1": 0.2727272727272727
+        },
+        "counts": {
+          "missing_only": 11,
+          "different_boundaries": 9,
+          "invalid_bio_abstention": 1,
+          "exact": 1,
+          "different_label": 1,
+          "mixed": 1
+        },
+        "additional": {
+          "TIME": 5,
+          "WEEKDAY": 5,
+          "LOCATION": 4,
+          "DATE": 2
+        },
+        "missing": {
+          "EVENT_TITLE": 6,
+          "LOCATION": 10,
+          "TIME": 9,
+          "DATE": 11,
+          "EVENT_REFERENCE": 11,
+          "END_TIME": 1
+        }
+      }
+    },
+    "held_out_families": {
+      "crf_directory": "context-9d616d874a5460c4-spanish-context-v1-oof-87b918dfe2fa1267",
+      "crf_sha256": "23c0a6a6696d4e3351305d04798d15c0c81f6f490c5ef5107dfc49e594a271c9",
+      "crf_profile": "spanish-context-v1",
+      "validation": {
+        "rows": 139,
+        "metrics": {
+          "intent_correct": 131,
+          "exact_entities": 25,
+          "exact_frames": 25,
+          "frame_accuracy": 0.17985611510791366,
+          "entity_micro_f1": 0.7569331158238173
+        },
+        "counts": {
+          "missing_only": 43,
+          "exact": 25,
+          "different_boundaries": 4,
+          "additional_only": 58,
+          "invalid_bio_abstention": 7,
+          "mixed": 2
+        },
+        "additional": {
+          "EVENT_TITLE": 15,
+          "EVENT_REFERENCE": 49,
+          "TIME": 1,
+          "CHANGE": 7
+        },
+        "missing": {
+          "EVENT_TITLE": 26,
+          "LOCATION": 7,
+          "TIME": 8,
+          "CALENDAR_OWNER": 7,
+          "DATE": 14,
+          "RELATED_PERSON": 1,
+          "AVAILABILITY": 14
+        }
+      },
+      "synthetic": {
+        "rows": 24,
+        "metrics": {
+          "intent_correct": 16,
+          "exact_entities": 0,
+          "exact_frames": 0,
+          "frame_accuracy": 0.0,
+          "entity_micro_f1": 0.20224719101123595
+        },
+        "counts": {
+          "missing_only": 10,
+          "different_boundaries": 10,
+          "different_label": 2,
+          "mixed": 2
+        },
+        "additional": {
+          "TIME": 7,
+          "WEEKDAY": 6,
+          "LOCATION": 4,
+          "CHANGE": 1,
+          "DATE": 2
+        },
+        "missing": {
+          "EVENT_TITLE": 6,
+          "LOCATION": 10,
+          "TIME": 11,
+          "DATE": 12,
+          "EVENT_REFERENCE": 11,
+          "END_TIME": 1
+        }
+      }
+    }
+  },
+  "activated": false,
+  "test_evaluated": false,
+  "holdout_evaluated": false
+}

@@ -1,0 +1,2 @@
+# Archivo histórico (no instrucciones activas)
+Copia íntegra, byte a byte de v1.53: `docs/historico/Agenda_Virtual_Proyecto_v1.53.zip` (ruta desde raíz), SHA-256 `40c3ed5d005af55d165d8b4f4fb3ad0c1ffdeb95c0d4615fcd30e154b71e457f`. No descomprimir encima de árbol activo, no cargar automáticamente con Codex. Contiene AGENTS/README/skills largos y todos los 139 archivos originales. Las decisiones explícitas posteriores de cada periodo prevalecen según índice vigente. Consultar solo fragmento necesario en entorno separado y autorizado.

@@ -1,0 +1,182 @@
+{
+  "Empty": [
+    [
+      "toEmpty",
+      "empty"
+    ]
+  ],
+  "NoCalendar": [
+    [
+      "toNoCalendar",
+      "noCalendar"
+    ]
+  ],
+  "NoLink": [
+    [
+      "toNoLink",
+      "noLink"
+    ]
+  ],
+  "Private": [
+    [
+      "toPrivate",
+      "private"
+    ]
+  ],
+  "Gone": [
+    [
+      "toGone",
+      "gone"
+    ]
+  ],
+  "Expired": [
+    [
+      "toExpired",
+      "expired"
+    ]
+  ],
+  "Denied": [
+    [
+      "toDenied",
+      "denied"
+    ]
+  ],
+  "Revoked": [
+    [
+      "toRevoked",
+      "revoked"
+    ]
+  ],
+  "Stale": [
+    [
+      "toStale",
+      "stale"
+    ]
+  ],
+  "Cancelled": [
+    [
+      "toCancelled",
+      "cancelled"
+    ]
+  ],
+  "Past": [
+    [
+      "toPast",
+      "past"
+    ]
+  ],
+  "Created": [
+    [
+      "toCreated",
+      "created"
+    ]
+  ],
+  "Retry": [
+    [
+      "toCreated",
+      "created"
+    ],
+    [
+      "toRetry",
+      "retry"
+    ]
+  ],
+  "Conflict": [
+    [
+      "toCreated",
+      "created"
+    ],
+    [
+      "toConflict",
+      "conflict"
+    ]
+  ],
+  "List": [
+    [
+      "toCreated",
+      "created"
+    ],
+    [
+      "toList",
+      "list"
+    ]
+  ],
+  "Removed": [
+    [
+      "toCreated",
+      "created"
+    ],
+    [
+      "toRemoved",
+      "removed"
+    ]
+  ],
+  "Revision": [
+    [
+      "toCreated",
+      "created"
+    ],
+    [
+      "toRevision",
+      "revision"
+    ]
+  ],
+  "Deleted": [
+    [
+      "toCreated",
+      "created"
+    ],
+    [
+      "toDeleted",
+      "deleted"
+    ]
+  ],
+  "Edit": [
+    [
+      "toCreated",
+      "created"
+    ],
+    [
+      "toEdit",
+      "edit"
+    ]
+  ],
+  "Erase": [
+    [
+      "toCreated",
+      "created"
+    ],
+    [
+      "toErase",
+      "erase"
+    ]
+  ],
+  "Updated": [
+    [
+      "toCreated",
+      "created"
+    ],
+    [
+      "toEdit",
+      "edit"
+    ],
+    [
+      "toUpdated",
+      "updated"
+    ]
+  ],
+  "Absent": [
+    [
+      "toCreated",
+      "created"
+    ],
+    [
+      "toErase",
+      "erase"
+    ],
+    [
+      "toAbsent",
+      "absent"
+    ]
+  ]
+}
